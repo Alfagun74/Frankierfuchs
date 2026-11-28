@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "PortoPilot für Etsy",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "Lieferanschriften und Käufer-E-Mail in Etsy anzeigen und ausgewählte Bestellungen zum Versand vorbereiten.",
   "browser_specific_settings": {
     "gecko": {

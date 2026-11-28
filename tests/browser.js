@@ -84,6 +84,9 @@
           b.setAttribute("aria-expanded", "true");
           row.querySelector("[hidden][id]").hidden = false;
         };
+        const ship = document.createElement("button");
+        ship.textContent = "Als verschickt markieren";
+        row.append(ship);
         document.querySelector("section").append(row);
       }
       window.browser = {
@@ -131,6 +134,20 @@
           ) === "true",
         "Adresse nach Neuzeichnung geschlossen",
       );
+      const toolbar = document.querySelector("[data-alkan-versand=toolbar]");
+      toolbar.after(toolbar.cloneNode(true), toolbar.cloneNode(true));
+      await until(() => document.querySelectorAll("[data-alkan-versand=toolbar]").length === 1, "Sammelleiste doppelt");
+      rows[1].lastElementChild.remove();
+      await until(() => !rows[1].querySelector("[data-alkan-versand=row]"), "Versandknöpfe bei erledigter Bestellung");
+      const completed = document.createElement("a");
+      completed.href = "/your/orders/sold/completed";
+      completed.setAttribute("aria-current", "page");
+      document.body.append(completed);
+      await until(() => !document.querySelector("[data-alkan-versand=toolbar],[data-alkan-versand=row]"), "Versandknöpfe unter Abgeschlossen");
+      expect(rows[1].querySelector("[data-alkan-versand=email]"), "E-Mail unter Abgeschlossen fehlt");
+      completed.remove();
+      await until(() => document.querySelectorAll("[data-alkan-versand=row]").length === 1, "Versandknöpfe unter Alle fehlen");
+      expect(document.querySelectorAll("[data-alkan-versand=row]").length === 1, "Falsche Versandknöpfe unter Alle");
     } else {
       const job = {
         kind: mode,

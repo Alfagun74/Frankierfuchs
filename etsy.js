@@ -2,6 +2,12 @@
 (() => {
   const rowSelector = ".panel-body-row";
   const ui = "data-alkan-versand";
+  const toolbarSelector = '[data-alkan-versand="toolbar"]';
+  const rowActionsSelector = '[data-alkan-versand="row"]';
+  const owner = crypto.randomUUID();
+  const ownerAttribute = "data-alkan-versand-owner";
+  document.documentElement.setAttribute(ownerAttribute, owner);
+  document.querySelectorAll(toolbarSelector + "," + rowActionsSelector).forEach((node) => node.remove());
   let timer, toolbar, busy = false;
   const labels = {
     name: "Empfänger",
@@ -196,9 +202,29 @@
       if (!line) address.append(link);
     }
   }
+  function canShip(row) {
+    const currentTab = document.querySelector('a[aria-current="page"][href*="/your/orders/sold/"]');
+    const path = location.pathname;
+    const view = /\/sold\/(new|all|completed)\/?$/.exec(path)?.[1] || currentTab?.pathname.split("/").filter(Boolean).at(-1);
+    if (view === "completed") return false;
+    if (view === "new") return true;
+    return [...row.querySelectorAll('button, [role="button"], clg-icon-button')].some((control) => {
+      const label = (control.getAttribute("aria-label") || control.getAttribute("label") ||
+        control.getAttribute("title") || control.textContent).trim();
+      return /^(Als verschickt markieren|Mark as shipped|Complete order)$/i.test(label) &&
+        !control.matches('[disabled], [aria-disabled="true"]');
+    });
+  }
   function scan() {
+    if (document.documentElement.getAttribute(ownerAttribute) !== owner) {
+      observer.disconnect();
+      return;
+    }
     const rows = [...document.querySelectorAll(rowSelector)].filter(orderId);
+    const openRows = rows.filter(canShip);
+    const openOrders = new Set(openRows);
     for (const row of rows) {
+      if (!openOrders.has(row)) row.querySelectorAll(rowActionsSelector).forEach((node) => node.remove());
       const toggle = [
         ...row.querySelectorAll("button[aria-controls][aria-expanded]"),
       ].find((b) => /^(Versand an|Ship to|Shipping address)$/i.test(b.textContent.trim()));
@@ -211,10 +237,10 @@
       );
       if (!address) continue;
       let block = address.parentElement.querySelector("[" + ui + "=row]");
-      if (!block) {
+      if (!block && openOrders.has(row)) {
         block = make("div");
         block.setAttribute(ui, "row");
-        block.append(actions(() => [row]));
+        block.append(actions(() => canShip(row) && row.isConnected ? [row] : []));
         address.after(block);
       }
       showEmail(row, address);
@@ -222,23 +248,27 @@
     for (const address of document.querySelectorAll('[role="tabpanel"] .address')) {
       if (!address.closest(rowSelector)) showEmail(address.closest('[role="tabpanel"]'), address);
     }
-    if (rows.length && !toolbar?.isConnected) {
-      const section = rows[0].closest(".order-group-list") ||
-        rows[0].closest(".panel");
-      if (section) {
-        toolbar = make("div");
-        toolbar.setAttribute(ui, "toolbar");
-        toolbar.append(
-          make("strong", "Ausgewählte Bestellungen"),
-          actions(() => [...document.querySelectorAll(rowSelector)].filter((r) => orderId(r) && selected(r))),
-          btn(
-            "Einstellungen",
-            () => browser.runtime.sendMessage({ type: "options" }),
-          ),
-        );
-        section.before(toolbar);
-      }
-    } else if (!rows.length && toolbar?.isConnected) toolbar.remove();
+    const first = openRows[0];
+    const section = first?.closest(".order-group-list") || first?.closest(".panel");
+    document.querySelectorAll(toolbarSelector).forEach((node) => {
+      if (node !== toolbar) node.remove();
+    });
+    if (!section) {
+      toolbar?.remove();
+      return;
+    }
+    if (!toolbar) {
+      toolbar = make("div");
+      toolbar.setAttribute(ui, "toolbar");
+      toolbar.append(
+        make("strong", "Ausgewählte Bestellungen"),
+        actions(() => [...document.querySelectorAll(rowSelector)].filter(
+          (row) => orderId(row) && canShip(row) && selected(row),
+        )),
+        btn("Einstellungen", () => browser.runtime.sendMessage({ type: "options" })),
+      );
+    }
+    if (section.previousElementSibling !== toolbar) section.before(toolbar);
   }
   const observer = new MutationObserver(() => {
     clearTimeout(timer);
@@ -248,7 +278,8 @@
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ["aria-expanded", "href"],
+    attributeFilter: ["aria-expanded", "href", "disabled", "aria-disabled", "aria-label", "aria-current"],
   });
+  addEventListener("popstate", scan);
   scan();
 })();
