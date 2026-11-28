@@ -186,13 +186,14 @@ const Versand = (() => {
       "PRODUCT",
       "COUPON",
       "SEND_EMAIL",
+      "RECV_EMAIL",
     ];
     return encode1252(
       csv([
         head,
         ...orders.map((
           a,
-        ) => [...part(s), ...part(a), "PAECKS.DEU", "", s.email]),
+        ) => [...part(s), ...part(a), "PAECKS.DEU", "", s.email, a.email]),
       ]),
     );
   }

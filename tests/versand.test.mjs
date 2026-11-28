@@ -91,12 +91,13 @@ test("Produktgrenzen und gemischte Zielländer", () => {
 test("CSV erhält Null, Umlaute, Anführungszeichen und Versandprodukt", () => {
   const bytes = core.fileData(
     "dhl",
-    [{ ...receiver, extra: 'Hof; "B"' }],
+    [{ ...receiver, extra: 'Hof; "B"', email: "empfang@example.org" }],
     sender,
   );
   const csv = new TextDecoder("windows-1252").decode(bytes);
   assert.ok(csv.includes('Test Müller;"Hof; ""B"""'));
-  assert.ok(csv.includes("01067;Dresden;DEU;PAECKS.DEU;;versand@example.org"));
+  assert.ok(csv.includes("01067;Dresden;DEU;PAECKS.DEU;;versand@example.org;empfang@example.org"));
+  assert.ok(csv.startsWith("SEND_NAME1;") && csv.split("\r\n")[0].endsWith("SEND_EMAIL;RECV_EMAIL"));
   assert.equal(csv.trim().split("\r\n").length, 2);
   assert.throws(() => core.fileData("dhl", [{ ...receiver, name: "李" }], sender));
   const gk = new TextDecoder().decode(
