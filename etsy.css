@@ -10,4 +10,4 @@ dialog[data-alkan-versand] fieldset{display:grid;grid-template-columns:1fr 1fr;g
 dialog[data-alkan-versand] label{display:grid;gap:3px}
 dialog[data-alkan-versand] pre{grid-column:1/-1;white-space:pre-wrap}
 dialog[data-alkan-versand] input{min-width:0;padding:5px}
-dialog[data-alkan-versand] [role=alert]{color:#902510}
+dialog[data-alkan-versand] [role=alert]{color:#902510}[data-alkan-versand=email]{display:block;font:inherit;color:inherit;overflow-wrap:anywhere}

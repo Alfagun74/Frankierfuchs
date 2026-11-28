@@ -58,7 +58,8 @@
     const input = host?.shadowRoot?.querySelector("input[type=checkbox]") ||
       row.querySelector("input[type=checkbox]");
     if (input) return input.checked;
-    return host?.checked === true || ["", "true"].includes(host?.getAttribute("checked")) ||
+    return host?.checked === true ||
+      ["", "true"].includes(host?.getAttribute("checked")) ||
       host?.getAttribute("aria-checked") === "true";
   }
   function close(d) {
@@ -71,7 +72,10 @@
     d.append(
       make("p", text),
       btn("Schließen", () => close(d)),
-      btn("Einstellungen", () => browser.runtime.sendMessage({ type: "options" })),
+      btn(
+        "Einstellungen",
+        () => browser.runtime.sendMessage({ type: "options" }),
+      ),
     );
     document.body.append(d);
     d.addEventListener("close", () => d.remove());
@@ -87,7 +91,9 @@
       const group = make("fieldset");
       group.append(make("legend", "Bestellung #" + o.id), make("pre", o.raw));
       const data = {};
-      for (const field of [...Versand.fields, ...(kind === "gk" ? ["kg"] : [])]) {
+      for (
+        const field of [...Versand.fields, ...(kind === "gk" ? ["kg"] : [])]
+      ) {
         const label = make("label", labels[field]), input = make("input");
         input.value = o[field];
         if (field === "kg") input.placeholder = "z. B. 0,110";
@@ -109,7 +115,9 @@
       try {
         const edited = orders.map((o, i) => {
           const a = { ...o };
-          for (const [k, input] of Object.entries(entries[i])) a[k] = input.value.trim();
+          for (const [k, input] of Object.entries(entries[i])) {
+            a[k] = input.value.trim();
+          }
           a.country = Versand.country(a.country);
           a.kg = a.kg.replace(",", ".");
           return a;
@@ -130,19 +138,22 @@
     if (busy) return;
     busy = true;
     try {
-      if (!rows.length) throw Error("Bitte links an der Bestellung ein Etsy-Häkchen setzen.");
+      if (!rows.length) {
+        throw Error("Bitte links an der Bestellung ein Etsy-Häkchen setzen.");
+      }
       const orders = rows.map(read);
       const s = await browser.storage.local.get(Versand.settings);
       if (kind === "gk") { for (const order of orders) order.kg = s.kg; }
       if (kind !== "gk") {
-        if (Versand.senderIssue(s)) {
+        if (Versand.senderIssue(s, kind)) {
           await browser.runtime.sendMessage({ type: "options" });
-          message(Versand.senderIssue(s));
+          message(Versand.senderIssue(s, kind));
           return;
         }
       }
-      if (edit || orders.some((o) => Versand.issue(o, kind))) review(kind, orders);
-      else await send(kind, orders);
+      if (edit || orders.some((o) => Versand.issue(o, kind))) {
+        review(kind, orders);
+      } else await send(kind, orders);
     } catch (e) {
       message(e.message);
     } finally {
@@ -164,12 +175,14 @@
   function scan() {
     const rows = [...document.querySelectorAll(rowSelector)].filter(orderId);
     for (const row of rows) {
-      const toggle = [...row.querySelectorAll("button[aria-controls][aria-expanded]")].find((b) =>
-        /^(Versand an|Ship to|Shipping address)$/i.test(b.textContent.trim())
-      );
+      const toggle = [
+        ...row.querySelectorAll("button[aria-controls][aria-expanded]"),
+      ].find((b) => /^(Versand an|Ship to|Shipping address)$/i.test(b.textContent.trim()));
       if (!toggle) continue;
       if (toggle.getAttribute("aria-expanded") === "false") toggle.click();
-      const address = document.getElementById(toggle.getAttribute("aria-controls"))?.querySelector(
+      const address = document.getElementById(
+        toggle.getAttribute("aria-controls"),
+      )?.querySelector(
         ".address",
       );
       if (!address) continue;
@@ -177,34 +190,40 @@
       if (!block) {
         block = make("div");
         block.setAttribute(ui, "row");
-        block.append(make("div"), actions(() => [row]));
+        block.append(actions(() => [row]));
         address.after(block);
       }
-      const mail = row.querySelector('a[href^="mailto:" i]');
+      const mail = row.querySelector(
+        'a[href^="mailto:" i]:not([data-alkan-versand="email"])',
+      );
       let value = mail?.getAttribute("href")?.slice(7).split("?")[0] || "";
       try {
         value = decodeURIComponent(value);
       } catch {}
-      const line = block.firstElementChild;
-      if (line.dataset.email !== value) {
-        line.dataset.email = value;
-        line.replaceChildren(document.createTextNode("Käufer-E-Mail · "));
-        if (value && !/[\r\n]/.test(value)) {
-          const a = make("a", value);
-          a.href = "mailto:" + encodeURIComponent(value).replace("%40", "@");
-          line.append(a);
-        } else line.append("bei Etsy nicht verfügbar");
+      const line = address.querySelector("[data-alkan-versand=email]");
+      if (!value || /[\r\n]/.test(value)) {
+        line?.remove();
+      } else if (line?.textContent !== value) {
+        const link = line || make("a");
+        link.setAttribute(ui, "email");
+        link.textContent = value;
+        link.href = "mailto:" + encodeURIComponent(value).replace("%40", "@");
+        if (!line) address.append(link);
       }
     }
     if (rows.length && !toolbar?.isConnected) {
-      const section = rows[0].closest(".order-group-list") || rows[0].closest(".panel");
+      const section = rows[0].closest(".order-group-list") ||
+        rows[0].closest(".panel");
       if (section) {
         toolbar = make("div");
         toolbar.setAttribute(ui, "toolbar");
         toolbar.append(
           make("strong", "Ausgewählte Bestellungen"),
           actions(() => [...document.querySelectorAll(rowSelector)].filter((r) => orderId(r) && selected(r))),
-          btn("Einstellungen", () => browser.runtime.sendMessage({ type: "options" })),
+          btn(
+            "Einstellungen",
+            () => browser.runtime.sendMessage({ type: "options" }),
+          ),
         );
         section.before(toolbar);
       }

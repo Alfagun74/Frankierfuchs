@@ -11,31 +11,41 @@ browser.tabs.onRemoved.addListener((id) => {
 });
 function validGK(value) {
   const u = new URL(value || Versand.targets.gk.url);
-  if (u.origin !== "https://geschaeftskunden.dhl.de" || u.username || u.password) {
+  if (
+    u.origin !== "https://geschaeftskunden.dhl.de" || u.username || u.password
+  ) {
     throw Error("Bitte eine Import-URL von geschaeftskunden.dhl.de verwenden.");
   }
   return u.href;
 }
 async function start(msg, sender) {
   const from = new URL(sender.url);
-  if (from.origin !== "https://www.etsy.com" || !/\/your\/orders\/sold(?:\/|$)/.test(from.pathname)) {
+  if (
+    from.origin !== "https://www.etsy.com" ||
+    !/\/your\/orders\/sold(?:\/|$)/.test(from.pathname)
+  ) {
     throw Error("Etsy-Bestellseite erforderlich.");
   }
   const kind = msg.kind;
   if (
-    !Object.hasOwn(Versand.targets, kind) || !Array.isArray(msg.orders) || !msg.orders.length ||
+    !Object.hasOwn(Versand.targets, kind) || !Array.isArray(msg.orders) ||
+    !msg.orders.length ||
     msg.orders.length > 100
   ) throw Error("Bitte 1 bis 100 Bestellungen auswählen.");
   const s = await options();
-  const senderError = kind === "gk" ? "" : Versand.senderIssue(s);
+  const senderError = kind === "gk" ? "" : Versand.senderIssue(s, kind);
   if (senderError) throw Error(senderError);
   const ids = new Set();
   const orders = msg.orders.map((raw) => {
     const o = { id: String(raw.id), kg: Versand.clean(raw.kg) };
     for (const f of Versand.fields) o[f] = Versand.clean(raw[f]);
-    if (!/^\d+$/.test(o.id) || ids.has(o.id)) throw Error("Bestellnummer fehlt oder ist doppelt.");
+    if (!/^\d+$/.test(o.id) || ids.has(o.id)) {
+      throw Error("Bestellnummer fehlt oder ist doppelt.");
+    }
     ids.add(o.id);
-    if (reserved.has(key(kind, o.id))) throw Error("Für #" + o.id + " ist bereits ein Versandtab offen.");
+    if (reserved.has(key(kind, o.id))) {
+      throw Error("Für #" + o.id + " ist bereits ein Versandtab offen.");
+    }
     const error = Versand.issue(o, kind);
     if (error) throw Error("#" + o.id + " · " + error);
     return o;
@@ -59,12 +69,17 @@ browser.runtime.onMessage.addListener((msg, sender) => {
   if (msg.type === "options") return browser.runtime.openOptionsPage();
   if (msg.type === "start") return start(msg, sender);
   const job = jobs.get(sender.tab?.id);
-  if (!job || new URL(sender.url).origin !== new URL(job.url).origin || sender.frameId !== 0) {
+  if (
+    !job || new URL(sender.url).origin !== new URL(job.url).origin ||
+    sender.frameId !== 0
+  ) {
     return Promise.resolve(null);
   }
   if (msg.type === "job") return Promise.resolve(job);
   if (msg.type === "advance") {
-    if (job.index !== msg.index || job.stage !== msg.from) return Promise.resolve(false);
+    if (job.index !== msg.index || job.stage !== msg.from) {
+      return Promise.resolve(false);
+    }
     const next = {
       ready: ["attached", "postSent"],
       attached: ["uploaded"],

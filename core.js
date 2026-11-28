@@ -11,7 +11,10 @@ const Versand = (() => {
       url:
         "https://www.dhl.de/de/privatkunden/pakete-versenden/online-frankieren.html?type=ShoppingCartImport",
     },
-    gk: { label: "Warenpost International", url: "https://geschaeftskunden.dhl.de/" },
+    gk: {
+      label: "Warenpost International",
+      url: "https://geschaeftskunden.dhl.de/",
+    },
   };
   const settings = {
     name: "",
@@ -20,6 +23,7 @@ const Versand = (() => {
     number: "",
     zip: "",
     city: "",
+    email: "",
     gkUrl: "",
     kg: "",
     template: "Etsy Warenpost International",
@@ -36,12 +40,25 @@ const Versand = (() => {
     "LandISO2",
     "GewichtKg",
   ];
-  const fields = ["name", "extra", "street", "number", "zip", "city", "region", "country"];
+  const fields = [
+    "name",
+    "extra",
+    "street",
+    "number",
+    "zip",
+    "city",
+    "region",
+    "country",
+  ];
   const clean = (v) => String(v ?? "").trim();
   function splitStreet(line) {
-    const rear = clean(line).match(/^(.+?)[ ,]+(\d+[a-z]?(?:\s?[-/]\s?\d+[a-z]?)?(?:\s[a-z])?)$/i);
+    const rear = clean(line).match(
+      /^(.+?)[ ,]+(\d+[a-z]?(?:\s?[-/]\s?\d+[a-z]?)?(?:\s[a-z])?)$/i,
+    );
     if (rear) return { street: rear[1], number: rear[2] };
-    const front = clean(line).match(/^(\d+[a-z]?(?:[-/]\d+[a-z]?)?)[, ]+(.+)$/i);
+    const front = clean(line).match(
+      /^(\d+[a-z]?(?:[-/]\d+[a-z]?)?)[, ]+(.+)$/i,
+    );
     return front ? { street: front[2], number: front[1] } : { street: clean(line), number: "" };
   }
   const known = new Set(
@@ -49,7 +66,10 @@ const Versand = (() => {
       .split(" "),
   );
   const norm = (value) => clean(value).normalize("NFKC").toLocaleLowerCase();
-  const countries = new Map([["usa", "US"], ["uk", "GB"], ["u.s.", "US"], ["großbritannien", "GB"]]);
+  const countries = new Map([["usa", "US"], ["uk", "GB"], ["u.s.", "US"], [
+    "großbritannien",
+    "GB",
+  ]]);
   for (const loc of ["de", "en", "fr"]) {
     const display = new Intl.DisplayNames([loc], { type: "region" });
     for (const code of known) countries.set(norm(display.of(code)), code);
@@ -60,24 +80,36 @@ const Versand = (() => {
       : countries.get(norm(value)) || "";
   }
   function issue(a, kind) {
-    if (![a.name, a.street, a.city, a.country].every(clean)) return "Name, Straße, Ort und Land prüfen.";
-    if (!known.has(a.country)) return "Land als ISO-Code mit zwei Buchstaben eintragen.";
+    if (![a.name, a.street, a.city, a.country].every(clean)) {
+      return "Name, Straße, Ort und Land prüfen.";
+    }
+    if (!known.has(a.country)) {
+      return "Land als ISO-Code mit zwei Buchstaben eintragen.";
+    }
     if (kind === "gk") {
-      if (a.country === "DE") return "Warenpost International braucht eine Auslandsadresse.";
+      if (a.country === "DE") {
+        return "Warenpost International braucht eine Auslandsadresse.";
+      }
       if (!/^(?:0\.\d{1,3}|1(?:\.0{1,3})?)$/.test(a.kg) || Number(a.kg) <= 0) {
         return "Versandgewicht von 0,001 bis 1 kg eintragen.";
       }
     } else {
       if (a.country !== "DE") return "Dieses Produkt ist für Deutschland.";
-      if (!/^\d{5}$/.test(a.zip) || !a.number) return "PLZ und Hausnummer prüfen.";
+      if (!/^\d{5}$/.test(a.zip) || !a.number) {
+        return "PLZ und Hausnummer prüfen.";
+      }
       if (/^(postfach|packstation|postfiliale)\b/i.test(a.street)) {
         return "Diese Anschrift braucht im Portal einen eigenen Adresstyp.";
       }
     }
     return "";
   }
-  function senderIssue(s) {
-    return [s.name, s.street, s.number, s.city].every(clean) && /^\d{5}$/.test(s.zip)
+  function senderIssue(s, kind) {
+    if (kind === "dhl" && !/^[^\s@]+@[^\s@]+$/.test(clean(s.email))) {
+      return "Bitte zuerst die Absender-E-Mail für DHL Päckchen S in den Einstellungen speichern.";
+    }
+    return [s.name, s.street, s.number, s.city].every(clean) &&
+        /^\d{5}$/.test(s.zip)
       ? ""
       : "Bitte zuerst deine deutsche Absenderadresse in den Einstellungen speichern.";
   }
@@ -85,18 +117,26 @@ const Versand = (() => {
     return rows.map((row) =>
       row.map((v) => {
         const t = clean(v);
-        if (/[\r\n\x00]/.test(t)) throw Error("Ein CSV-Feld enthält einen Zeilenumbruch.");
+        if (/[\r\n\x00]/.test(t)) {
+          throw Error("Ein CSV-Feld enthält einen Zeilenumbruch.");
+        }
         return /[";]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
       }).join(";")
     ).join("\r\n") + "\r\n";
   }
   function encode1252(text) {
     const decoder = new TextDecoder("windows-1252");
-    const map = new Map(Array.from({ length: 256 }, (_, i) => [decoder.decode(Uint8Array.of(i)), i]));
+    const map = new Map(
+      Array.from(
+        { length: 256 },
+        (_, i) => [decoder.decode(Uint8Array.of(i)), i],
+      ),
+    );
     return Uint8Array.from(Array.from(text, (c) => {
       if (!map.has(c)) {
         throw Error(
-          "Zeichen „" + c + "“ ist im DHL-CSV nicht darstellbar. Schreibweise in der Vorschau anpassen.",
+          "Zeichen „" + c +
+            "“ ist im DHL-CSV nicht darstellbar. Schreibweise in der Vorschau anpassen.",
         );
       }
       return map.get(c);
@@ -108,13 +148,36 @@ const Versand = (() => {
         csv([
           gkHeader,
           ...orders.map(
-            (a) => [a.id, a.name, a.extra, a.street, a.number, a.zip, a.city, a.region, a.country, a.kg],
+            (
+              a,
+            ) => [
+              a.id,
+              a.name,
+              a.extra,
+              a.street,
+              a.number,
+              a.zip,
+              a.city,
+              a.region,
+              a.country,
+              a.kg,
+            ],
           ),
         ]),
       );
     }
-    const part = (a) => [a.name, a.extra, a.street, a.number, a.zip, a.city, "DEU"];
-    const columns = ["NAME1", "NAME2", "STREET", "HOUSENUMBER", "PLZ", "CITY", "COUNTRY"];
+    const part = (
+      a,
+    ) => [a.name, a.extra, a.street, a.number, a.zip, a.city, "DEU"];
+    const columns = [
+      "NAME1",
+      "NAME2",
+      "STREET",
+      "HOUSENUMBER",
+      "PLZ",
+      "CITY",
+      "COUNTRY",
+    ];
     const head = [
       ...columns.map((n) => "SEND_" + n),
       ...columns.map((n) => "RECV_" + n),
@@ -122,7 +185,25 @@ const Versand = (() => {
       "COUPON",
       "SEND_EMAIL",
     ];
-    return encode1252(csv([head, ...orders.map((a) => [...part(s), ...part(a), "PAECKS.DEU", "", ""])]));
+    return encode1252(
+      csv([
+        head,
+        ...orders.map((
+          a,
+        ) => [...part(s), ...part(a), "PAECKS.DEU", "", s.email]),
+      ]),
+    );
   }
-  return { targets, settings, fields, gkHeader, country, splitStreet, issue, senderIssue, fileData, clean };
+  return {
+    targets,
+    settings,
+    fields,
+    gkHeader,
+    country,
+    splitStreet,
+    issue,
+    senderIssue,
+    fileData,
+    clean,
+  };
 })();

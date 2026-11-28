@@ -4,6 +4,7 @@ import { test } from "node:test";
 import vm from "node:vm";
 const source = (name) => readFileSync(new URL("../" + name, import.meta.url), "utf8");
 const sender = {
+  email: "versand@example.org",
   name: "Musterhandel",
   extra: "",
   street: "Musterweg",
@@ -28,14 +29,22 @@ function runtime() {
   const browser = {
     runtime: { onMessage: { addListener: (f) => onMessage = f } },
     browserAction: { onClicked: { addListener() {} } },
-    storage: { local: { get: async (defaults) => ({ ...defaults, ...sender }) } },
+    storage: {
+      local: { get: async (defaults) => ({ ...defaults, ...sender }) },
+    },
     tabs: {
       onRemoved: { addListener: (f) => onClose = f },
       create: async () => ({ id: ++tabId }),
       update: async () => {},
     },
   };
-  const ctx = vm.createContext({ TextEncoder, TextDecoder, URL, Intl, browser });
+  const ctx = vm.createContext({
+    TextEncoder,
+    TextDecoder,
+    URL,
+    Intl,
+    browser,
+  });
   vm.runInContext(source("core.js") + "\n" + source("background.js"), ctx);
   return {
     core: vm.runInContext("Versand", ctx),
@@ -46,7 +55,10 @@ function runtime() {
 const { core } = runtime();
 test("Länder und Hausnummern am Anfang und Ende", () => {
   for (
-    const [v, code] of [["Deutschland", "DE"], ["Frankreich", "FR"], ["United Kingdom", "GB"], [
+    const [v, code] of [["Deutschland", "DE"], ["Frankreich", "FR"], [
+      "United Kingdom",
+      "GB",
+    ], [
       "Italien",
       "IT",
     ], ["Unbekannt", ""]]
@@ -71,13 +83,20 @@ test("Produktgrenzen und gemischte Zielländer", () => {
   for (const kg of ["0", "0.000", "1.001", "-0.1", ""]) {
     assert.ok(core.issue({ ...receiver, country: "FR", kg }, "gk"));
   }
-  assert.equal(core.issue({ ...receiver, country: "FR", kg: "0.110" }, "gk"), "");
+  assert.equal(
+    core.issue({ ...receiver, country: "FR", kg: "0.110" }, "gk"),
+    "",
+  );
 });
 test("CSV erhält Null, Umlaute, Anführungszeichen und Versandprodukt", () => {
-  const bytes = core.fileData("dhl", [{ ...receiver, extra: 'Hof; "B"' }], sender);
+  const bytes = core.fileData(
+    "dhl",
+    [{ ...receiver, extra: 'Hof; "B"' }],
+    sender,
+  );
   const csv = new TextDecoder("windows-1252").decode(bytes);
   assert.ok(csv.includes('Test Müller;"Hof; ""B"""'));
-  assert.ok(csv.includes("01067;Dresden;DEU;PAECKS.DEU"));
+  assert.ok(csv.includes("01067;Dresden;DEU;PAECKS.DEU;;versand@example.org"));
   assert.equal(csv.trim().split("\r\n").length, 2);
   assert.throws(() => core.fileData("dhl", [{ ...receiver, name: "李" }], sender));
   const gk = new TextDecoder().decode(
@@ -87,27 +106,55 @@ test("CSV erhält Null, Umlaute, Anführungszeichen und Versandprodukt", () => {
   assert.equal(gk.split("\r\n")[0], core.gkHeader.join(";"));
 });
 test("Ein Auftrag je Bestellung, keine fremden Tabs, kein doppeltes Absenden", async () => {
-  const r = runtime(), etsy = { url: "https://www.etsy.com/your/orders/sold", tab: { id: 3 }, frameId: 0 };
+  const r = runtime(),
+    etsy = {
+      url: "https://www.etsy.com/your/orders/sold",
+      tab: { id: 3 },
+      frameId: 0,
+    };
   const request = { type: "start", kind: "dhl", orders: [receiver] };
-  const launched = await Promise.allSettled([r.message(request, etsy), r.message(request, etsy)]);
+  const launched = await Promise.allSettled([
+    r.message(request, etsy),
+    r.message(request, etsy),
+  ]);
   assert.equal(launched.filter((x) => x.status === "fulfilled").length, 1);
   const tab = { url: core.targets.dhl.url, tab: { id: 11 }, frameId: 0 };
-  assert.equal(await r.message({ type: "job" }, { ...tab, url: "https://example.com" }), null);
+  assert.equal(
+    await r.message({ type: "job" }, { ...tab, url: "https://example.com" }),
+    null,
+  );
   assert.equal(await r.message({ type: "job" }, { ...tab, frameId: 1 }), null);
   const step = { type: "advance", from: "ready", to: "attached", index: 0 };
   assert.equal(await r.message(step, tab), true);
   assert.equal(await r.message(step, tab), false);
-  await assert.rejects(r.message({ ...request, orders: [receiver, receiver] }, etsy));
+  await assert.rejects(
+    r.message({ ...request, orders: [receiver, receiver] }, etsy),
+  );
   r.close(11);
   assert.equal(await r.message({ type: "job" }, tab), null);
   assert.equal(await r.message(request, etsy), true);
 });
 test("Post-Mehrfachauswahl behält richtige Reihenfolge bei", async () => {
-  const r = runtime(), etsy = { url: "https://www.etsy.com/your/orders/sold", tab: { id: 2 }, frameId: 0 };
-  await r.message({ type: "start", kind: "post", orders: [receiver, { ...receiver, id: "10002" }] }, etsy);
+  const r = runtime(),
+    etsy = {
+      url: "https://www.etsy.com/your/orders/sold",
+      tab: { id: 2 },
+      frameId: 0,
+    };
+  await r.message({
+    type: "start",
+    kind: "post",
+    orders: [receiver, { ...receiver, id: "10002" }],
+  }, etsy);
   const tab = { url: core.targets.post.url, tab: { id: 11 }, frameId: 0 };
-  await r.message({ type: "advance", from: "ready", to: "postSent", index: 0 }, tab);
-  await r.message({ type: "advance", from: "postSent", to: "ready", index: 0 }, tab);
+  await r.message(
+    { type: "advance", from: "ready", to: "postSent", index: 0 },
+    tab,
+  );
+  await r.message(
+    { type: "advance", from: "postSent", to: "ready", index: 0 },
+    tab,
+  );
   const j = await r.message({ type: "job" }, tab);
   assert.equal(j.orders[j.index].id, "10002");
 });

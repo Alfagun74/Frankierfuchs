@@ -11,7 +11,7 @@ button{padding:8px 14px;font:inherit;cursor:pointer}summary{cursor:pointer;font-
 <label>Name oder Firma<input name="name" autocomplete="off"></label><label>Adresszusatz<input name="extra"></label>
 <label>Straße<input name="street"></label><label>Hausnummer<input name="number"></label>
 <label>PLZ<input name="zip" pattern="[0-9]{5}" inputmode="numeric"></label><label>Ort<input name="city"></label>
-</fieldset><fieldset><legend>DHL-Geschäftskundenportal</legend>
+<label class="wide">Absender-E-Mail für DHL Päckchen S<input name="email" type="email" autocomplete="off"></label></fieldset><fieldset><legend>DHL-Geschäftskundenportal</legend>
 <label class="wide">Name deiner Importvorlage<input name="template" required></label>
 <label class="wide">Standardgewicht in kg (optional, nur für gleich schwere Sendungen)<input name="kg" placeholder="Gewicht je Auftrag abfragen" inputmode="decimal"></label><label class="wide">Direktlink zum Sendungsimport (optional)<input name="gkUrl" type="url" placeholder="https://geschaeftskunden.dhl.de/…"></label></fieldset>
 <button>Speichern</button><output id="status" role="status"></output></form>

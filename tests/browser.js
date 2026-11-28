@@ -22,6 +22,7 @@
       document.body.append(s);
     });
   const sender = {
+    email: "versand@example.org",
     name: "Musterhaus",
     extra: "",
     street: "Dorfstraße",
@@ -55,7 +56,10 @@
         expect(status.dataset.end === "pass", sub + ": " + status.textContent);
       }
     } else if (mode === "etsy") {
-      document.body.insertAdjacentHTML("beforeend", '<section class="order-group-list"></section>');
+      document.body.insertAdjacentHTML(
+        "beforeend",
+        '<section class="order-group-list"></section>',
+      );
       customElements.define(
         "clg-checkbox",
         class extends HTMLElement {
@@ -68,7 +72,8 @@
       for (let i = 1; i <= 2; i++) {
         const row = document.createElement("div");
         row.className = "panel-body-row";
-        row.innerHTML = '<clg-checkbox></clg-checkbox><a href="?order_id=' + i + '">#' + i +
+        row.innerHTML = '<clg-checkbox></clg-checkbox><a href="?order_id=' + i +
+          '">#' + i +
           '</a><span hidden><a href="mailto:test' + i +
           '@example.org">E-Mail</a></span><button aria-controls="adresse' + i +
           '" aria-expanded="false">Versand an</button><div id="adresse' + i +
@@ -82,7 +87,9 @@
         document.querySelector("section").append(row);
       }
       window.browser = {
-        storage: { local: { get: async () => ({ ...Versand.settings, ...sender }) } },
+        storage: {
+          local: { get: async () => ({ ...Versand.settings, ...sender }) },
+        },
         runtime: {
           sendMessage: async (m) => {
             window.lastMessage = m;
@@ -97,19 +104,31 @@
       const rows = [...document.querySelectorAll(".panel-body-row")];
       rows.forEach((row, i) => {
         expect(
-          row.querySelector("[aria-expanded]").getAttribute("aria-expanded") === "true",
+          row.querySelector("[aria-expanded]").getAttribute("aria-expanded") ===
+            "true",
           "Adresse zugeklappt",
         );
         expect(
-          row.querySelector("[data-alkan-versand=row] a").textContent === "test" + (i + 1) + "@example.org",
+          row.querySelector(".address [data-alkan-versand=email]")
+            .textContent === "test" + (i + 1) + "@example.org",
           "Falsche E-Mail",
         );
       });
-      rows[1].querySelector("clg-checkbox").shadowRoot.querySelector("input").checked = true;
-      expect(document.querySelectorAll("[data-alkan-versand=toolbar]").length === 1, "Mehrfachleiste fehlt");
-      rows[0].querySelector("[aria-expanded]").setAttribute("aria-expanded", "false");
+      rows[1].querySelector("clg-checkbox").shadowRoot.querySelector("input")
+        .checked = true;
+      expect(
+        document.querySelectorAll("[data-alkan-versand=toolbar]").length === 1,
+        "Mehrfachleiste fehlt",
+      );
+      rows[0].querySelector("[aria-expanded]").setAttribute(
+        "aria-expanded",
+        "false",
+      );
       await until(
-        () => rows[0].querySelector("[aria-expanded]").getAttribute("aria-expanded") === "true",
+        () =>
+          rows[0].querySelector("[aria-expanded]").getAttribute(
+            "aria-expanded",
+          ) === "true",
         "Adresse nach Neuzeichnung geschlossen",
       );
     } else {
@@ -133,7 +152,16 @@
       };
       if (mode === "post") {
         for (const role of ["receiver", "sender"]) {
-          for (const name of ["name2", "name3", "street", "streetNumber", "plz", "city"]) {
+          for (
+            const name of [
+              "name2",
+              "name3",
+              "street",
+              "streetNumber",
+              "plz",
+              "city",
+            ]
+          ) {
             const i = document.createElement("input");
             i.name = "letter-" + role + "-" + name;
             document.body.append(i);
@@ -144,14 +172,18 @@
         document.body.append(b);
         b.onclick = () => {
           expect(
-            document.querySelector('[name="letter-receiver-plz"]').value === "07743",
+            document.querySelector('[name="letter-receiver-plz"]').value ===
+              "07743",
             "Falsche Empfänger-PLZ",
           );
           expect(
-            document.querySelector('[name="letter-sender-name2"]').value === "Musterhaus",
+            document.querySelector('[name="letter-sender-name2"]').value ===
+              "Musterhaus",
             "Falscher Absender",
           );
-          b.after(document.createTextNode("Erfolgreich in den Warenkorb gelegt"));
+          b.after(
+            document.createTextNode("Erfolgreich in den Warenkorb gelegt"),
+          );
         };
       } else {
         const file = document.createElement("input");
@@ -176,7 +208,11 @@
             b.after(document.createTextNode("Import erfolgreich"));
             return;
           }
-          b.after(document.createTextNode("Datenimport erfolgreich. 1 Eintrag gelesen."));
+          b.after(
+            document.createTextNode(
+              "Datenimport erfolgreich. 1 Eintrag gelesen.",
+            ),
+          );
           const cart = document.createElement("button");
           cart.textContent = "Weiter zum Warenkorb";
           document.body.append(cart);
@@ -188,7 +224,10 @@
         };
       }
       await script("carrier.js");
-      await until(() => job.stage === "done", "Übertragung stockt bei " + job.stage);
+      await until(
+        () => job.stage === "done",
+        "Übertragung stockt bei " + job.stage,
+      );
     }
     result.textContent = "BESTANDEN";
     result.dataset.end = "pass";
