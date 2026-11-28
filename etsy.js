@@ -152,14 +152,13 @@
       const orders = rows.map(read);
       const s = await browser.storage.local.get(Versand.settings);
       if (kind === "gk") { for (const order of orders) order.kg = s.kg; }
-      if (kind !== "gk") {
-        if (Versand.senderIssue(s, kind)) {
-          await browser.runtime.sendMessage({ type: "options" });
-          message(Versand.senderIssue(s, kind));
-          return;
-        }
+      const senderError = Versand.senderIssue(s, kind);
+      if (senderError) {
+        await browser.runtime.sendMessage({ type: "options" });
+        message(senderError);
+        return;
       }
-      if (edit || orders.some((o) => Versand.issue(o, kind))) {
+      if (edit || orders.some((o) => Versand.issue(o, kind) || (kind === "gk" && !o.email))) {
         review(kind, orders);
       } else await send(kind, orders);
     } catch (e) {

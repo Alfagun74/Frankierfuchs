@@ -24,6 +24,7 @@ const Versand = (() => {
     zip: "",
     city: "",
     email: "",
+    phone: "",
     gkUrl: "",
     kg: "",
     template: "Etsy Warenpost International",
@@ -40,6 +41,15 @@ const Versand = (() => {
     "LandISO2",
     "GewichtKg",
     "EmpfaengerEmail",
+    "AbsenderName",
+    "AbsenderAdresszusatz",
+    "AbsenderStrasse",
+    "AbsenderHausnummer",
+    "AbsenderPLZ",
+    "AbsenderOrt",
+    "AbsenderLandISO2",
+    "AbsenderEmail",
+    "AbsenderTelefon",
   ];
   const fields = [
     "name",
@@ -106,8 +116,11 @@ const Versand = (() => {
     return "";
   }
   function senderIssue(s, kind) {
-    if (kind === "dhl" && !/^[^\s@]+@[^\s@]+$/.test(clean(s.email))) {
-      return "Bitte zuerst die Absender-E-Mail für DHL Päckchen S in den Einstellungen speichern.";
+    if ((kind === "dhl" || kind === "gk") && !/^[^\s@]+@[^\s@]+$/.test(clean(s.email))) {
+      return "Bitte zuerst die Absender-E-Mail in den Einstellungen speichern.";
+    }
+    if (kind === "gk" && !/\d/.test(clean(s.phone))) {
+      return "Bitte zuerst die Absender-Telefonnummer für Warenpost International speichern.";
     }
     return [s.name, s.street, s.number, s.city].every(clean) &&
         /^\d{5}$/.test(s.zip)
@@ -163,6 +176,15 @@ const Versand = (() => {
               a.country,
               a.kg,
               a.email,
+              s.name,
+              s.extra,
+              s.street,
+              s.number,
+              s.zip,
+              s.city,
+              "DE",
+              s.email,
+              s.phone,
             ],
           ),
         ]),

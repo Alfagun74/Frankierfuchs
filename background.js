@@ -33,7 +33,7 @@ async function start(msg, sender) {
     msg.orders.length > 100
   ) throw Error("Bitte 1 bis 100 Bestellungen auswählen.");
   const s = await options();
-  const senderError = kind === "gk" ? "" : Versand.senderIssue(s, kind);
+  const senderError = Versand.senderIssue(s, kind);
   if (senderError) throw Error(senderError);
   const ids = new Set();
   const orders = msg.orders.map((raw) => {
@@ -76,6 +76,10 @@ browser.runtime.onMessage.addListener((msg, sender) => {
     return Promise.resolve(null);
   }
   if (msg.type === "job") return Promise.resolve(job);
+  if (msg.type === "retryGkLink" && job.kind === "gk" && job.stage === "ready" && !job.retriedLink) {
+    job.retriedLink = true;
+    return Promise.resolve(job.url);
+  }
   if (msg.type === "advance") {
     if (job.index !== msg.index || job.stage !== msg.from) {
       return Promise.resolve(false);

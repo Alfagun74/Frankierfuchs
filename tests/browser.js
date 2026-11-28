@@ -211,9 +211,26 @@
           const h = document.createElement("h2");
           h.textContent = "Sendungsdaten importieren";
           document.body.append(h);
-          const select = document.createElement("select");
-          select.add(new Option(job.s.template));
-          document.body.append(select);
+          const picker = document.createElement("button");
+          picker.setAttribute("role", "combobox");
+          picker.setAttribute("aria-label", "Importvorlage");
+          picker.setAttribute("aria-controls", "templates");
+          picker.setAttribute("aria-expanded", "false");
+          picker.textContent = "Bitte auswählen";
+          const menu = document.createElement("div");
+          menu.id = "templates";
+          menu.hidden = true;
+          const option = document.createElement("button");
+          option.setAttribute("role", "option");
+          option.textContent = job.s.template;
+          picker.onclick = () => { menu.hidden = false; picker.setAttribute("aria-expanded", "true"); };
+          option.onclick = () => {
+            picker.textContent = option.textContent;
+            picker.setAttribute("aria-expanded", "false");
+            menu.hidden = true;
+          };
+          menu.append(option);
+          document.body.append(picker, menu);
         }
         const b = document.createElement("button");
         b.textContent = mode === "dhl" ? "Meine CSV-Datei hochladen" : "Import starten";

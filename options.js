@@ -32,7 +32,7 @@
       region: "",
       country: "FR",
       kg: "0.110", email: "empfang@example.org",
-    }], {});
+    }], { name: "Beispielhandel", street: "Musterweg", number: "12", zip: "10115", city: "Berlin", email: "versand@example.org", phone: "+49305550100" });
     const url = URL.createObjectURL(new Blob([bytes], { type: "text/csv" }));
     const a = document.createElement("a");
     a.href = url;

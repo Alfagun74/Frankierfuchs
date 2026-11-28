@@ -163,8 +163,27 @@
       }
       return true;
     }
-    return [...document.querySelectorAll("[role=combobox],input[readonly],button[aria-haspopup=listbox]")]
-      .some((e) => visible(e) && normalize(e.value || e.textContent) === job.s.template);
+    const pickers = [...document.querySelectorAll('[role="combobox"], button[aria-haspopup="listbox"]')]
+      .filter(visible);
+    if (pickers.some((e) => normalize(e.value || e.textContent) === job.s.template)) return true;
+    const picker = pickers.find((e) => {
+      const labels = [...(e.labels || [])].map((label) => label.textContent).join(" ");
+      const labelledBy = (e.getAttribute("aria-labelledby") || "").split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent || "").join(" ");
+      return /Vorlage|Import Template/i.test([labels, labelledBy, e.getAttribute("aria-label"), e.textContent].join(" "));
+    });
+    if (!picker) return false;
+    if (picker.getAttribute("aria-expanded") !== "true") {
+      clickOnce(picker);
+      return false;
+    }
+    const menuId = picker.getAttribute("aria-controls");
+    const menu = menuId ? document.getElementById(menuId) : document;
+    const option = [...(menu?.querySelectorAll('[role="option"]') || [])].find(
+      (e) => visible(e) && normalize(e.textContent) === job.s.template,
+    );
+    clickOnce(option);
+    return false;
   }
   const clicked = new WeakSet();
   function clickOnce(el) {
@@ -217,8 +236,25 @@
     }
     const file = document.querySelector(gk ? "input[type=file]" : "input#csv-file[type=file]");
     if (gk) {
-      if (!/Sendungsdaten[- ]?import|Sendungsdaten importieren/i.test(txt) || !file) {
-        clickOnce(control(/^(?:CSV\s+)?Sendungsdaten importieren$/i));
+      const importPage = /Sendungsdaten[- ]?import|Sendungsdaten importieren/i.test(txt) ||
+        !!control(/^Import starten$/i);
+      if (!importPage || !file) {
+        const importLink = control(/^(?:CSV\s+)?(?:Sendungsdaten importieren|Sendungsdatenimport)$/i);
+        const shipping = control(/^Versenden$/i);
+        if (importLink && !file && importLink !== shipping) {
+          clickOnce(importLink);
+
+        } else if (shipping && !file) {
+          if (job.s.gkUrl && job.url !== location.href && !job.retriedLink) {
+            const retryUrl = await api("retryGkLink");
+            job.retriedLink = true;
+            if (retryUrl) {
+              location.assign(retryUrl);
+              return;
+            }
+          }
+          clickOnce(shipping);
+        }
         say("Im Geschäftskundenportal anmelden und „CSV Sendungsdaten importieren“ öffnen.");
         return;
       }

@@ -5,6 +5,7 @@ import vm from "node:vm";
 const source = (name) => readFileSync(new URL("../" + name, import.meta.url), "utf8");
 const sender = {
   email: "versand@example.org",
+  phone: "+49305550100",
   name: "Musterhandel",
   extra: "",
   street: "Musterweg",
@@ -103,7 +104,19 @@ test("CSV erhält Null, Umlaute, Anführungszeichen und Versandprodukt", () => {
   const gk = new TextDecoder().decode(
     core.fileData("gk", [{ ...receiver, country: "FR", kg: "0.110", email: "empfang@example.org" }], sender),
   );
-  assert.ok(gk.endsWith("FR;0.110;empfang@example.org\r\n"));
+    const [header, line] = gk.split("\r\n");
+  const data = Object.fromEntries(header.split(";").map((name, i) => [name, line.split(";")[i]]));
+  assert.equal(data.EtsyReferenz, receiver.id);
+  assert.equal(data.EmpfaengerEmail, "empfang@example.org");
+  assert.equal(data.AbsenderEmail, sender.email);
+  assert.equal(data.AbsenderTelefon, sender.phone);
+  assert.equal(data.AbsenderName, sender.name);
+  assert.equal(data.AbsenderStrasse, sender.street);
+  assert.equal(data.AbsenderHausnummer, sender.number);
+  assert.equal(data.AbsenderPLZ, sender.zip);
+  assert.equal(data.AbsenderOrt, sender.city);
+  assert.equal(data.AbsenderLandISO2, "DE");
+  assert.match(core.senderIssue({ ...sender, phone: "" }, "gk"), /Telefon/);
   assert.equal(gk.split("\r\n")[0], core.gkHeader.join(";"));
 });
 test("Ein Auftrag je Bestellung, keine fremden Tabs, kein doppeltes Absenden", async () => {
