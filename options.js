@@ -31,7 +31,7 @@
       city: "Paris",
       region: "",
       country: "FR",
-      kg: "0.110",
+      kg: "0.110", email: "empfang@example.org",
     }], {});
     const url = URL.createObjectURL(new Blob([bytes], { type: "text/csv" }));
     const a = document.createElement("a");

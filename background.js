@@ -37,7 +37,7 @@ async function start(msg, sender) {
   if (senderError) throw Error(senderError);
   const ids = new Set();
   const orders = msg.orders.map((raw) => {
-    const o = { id: String(raw.id), kg: Versand.clean(raw.kg) };
+    const o = { id: String(raw.id), kg: Versand.clean(raw.kg), email: Versand.clean(raw.email) };
     for (const f of Versand.fields) o[f] = Versand.clean(raw[f]);
     if (!/^\d+$/.test(o.id) || ids.has(o.id)) {
       throw Error("Bestellnummer fehlt oder ist doppelt.");

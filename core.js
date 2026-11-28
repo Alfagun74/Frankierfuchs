@@ -39,6 +39,7 @@ const Versand = (() => {
     "Region",
     "LandISO2",
     "GewichtKg",
+    "EmpfaengerEmail",
   ];
   const fields = [
     "name",
@@ -161,6 +162,7 @@ const Versand = (() => {
               a.region,
               a.country,
               a.kg,
+              a.email,
             ],
           ),
         ]),

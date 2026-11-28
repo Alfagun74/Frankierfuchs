@@ -84,7 +84,7 @@ test("Produktgrenzen und gemischte Zielländer", () => {
     assert.ok(core.issue({ ...receiver, country: "FR", kg }, "gk"));
   }
   assert.equal(
-    core.issue({ ...receiver, country: "FR", kg: "0.110" }, "gk"),
+    core.issue({ ...receiver, country: "FR", kg: "0.110", email: "empfang@example.org" }, "gk"),
     "",
   );
 });
@@ -100,9 +100,9 @@ test("CSV erhält Null, Umlaute, Anführungszeichen und Versandprodukt", () => {
   assert.equal(csv.trim().split("\r\n").length, 2);
   assert.throws(() => core.fileData("dhl", [{ ...receiver, name: "李" }], sender));
   const gk = new TextDecoder().decode(
-    core.fileData("gk", [{ ...receiver, country: "FR", kg: "0.110" }], sender),
+    core.fileData("gk", [{ ...receiver, country: "FR", kg: "0.110", email: "empfang@example.org" }], sender),
   );
-  assert.ok(gk.endsWith("FR;0.110\r\n"));
+  assert.ok(gk.endsWith("FR;0.110;empfang@example.org\r\n"));
   assert.equal(gk.split("\r\n")[0], core.gkHeader.join(";"));
 });
 test("Ein Auftrag je Bestellung, keine fremden Tabs, kein doppeltes Absenden", async () => {

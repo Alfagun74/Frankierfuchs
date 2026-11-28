@@ -12,6 +12,7 @@
     city: "Ort",
     region: "Bundesland / Provinz",
     country: "Land (ISO2)",
+    email: "E-Mail des Empfängers",
     kg: "Gewicht inkl. Karton (kg)",
   };
   const make = (tag, txt) => {
@@ -50,6 +51,7 @@
       region: field(".state,.province,.administrative-area"),
       country: Versand.country(rawCountry),
       raw: addr?.innerText.trim() || addr?.textContent.trim() || "",
+      email: buyerEmail(row),
       kg: "",
     };
   }
@@ -92,7 +94,7 @@
       group.append(make("legend", "Bestellung #" + o.id), make("pre", o.raw));
       const data = {};
       for (
-        const field of [...Versand.fields, ...(kind === "gk" ? ["kg"] : [])]
+        const field of [...Versand.fields, ...(kind === "gk" ? ["kg", "email"] : [])]
       ) {
         const label = make("label", labels[field]), input = make("input");
         input.value = o[field];
@@ -172,6 +174,28 @@
     }
     return group;
   }
+  function buyerEmail(scope) {
+    const mail = scope.querySelector(
+      'a[href^="mailto:" i]:not([data-alkan-versand="email"])',
+    );
+    let value = mail?.getAttribute("href")?.slice(7).split("?")[0] || "";
+    try {
+      value = decodeURIComponent(value);
+    } catch {}
+    return /^[^\s@]+@[^\s@]+$/.test(value) ? value : "";
+  }
+  function showEmail(scope, address) {
+    const value = buyerEmail(scope);
+    const line = address.querySelector("[data-alkan-versand=email]");
+    if (!value) {
+      line?.remove();
+    } else if (line?.textContent !== value) {
+      const link = line || make("span");
+      link.setAttribute(ui, "email");
+      link.textContent = value;
+      if (!line) address.append(link);
+    }
+  }
   function scan() {
     const rows = [...document.querySelectorAll(rowSelector)].filter(orderId);
     for (const row of rows) {
@@ -193,23 +217,10 @@
         block.append(actions(() => [row]));
         address.after(block);
       }
-      const mail = row.querySelector(
-        'a[href^="mailto:" i]:not([data-alkan-versand="email"])',
-      );
-      let value = mail?.getAttribute("href")?.slice(7).split("?")[0] || "";
-      try {
-        value = decodeURIComponent(value);
-      } catch {}
-      const line = address.querySelector("[data-alkan-versand=email]");
-      if (!value || /[\r\n]/.test(value)) {
-        line?.remove();
-      } else if (line?.textContent !== value) {
-        const link = line || make("a");
-        link.setAttribute(ui, "email");
-        link.textContent = value;
-        link.href = "mailto:" + encodeURIComponent(value).replace("%40", "@");
-        if (!line) address.append(link);
-      }
+      showEmail(row, address);
+    }
+    for (const address of document.querySelectorAll('[role="tabpanel"] .address')) {
+      if (!address.closest(rowSelector)) showEmail(address.closest('[role="tabpanel"]'), address);
     }
     if (rows.length && !toolbar?.isConnected) {
       const section = rows[0].closest(".order-group-list") ||
