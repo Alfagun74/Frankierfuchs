@@ -233,7 +233,7 @@
           document.body.append(picker, menu);
         }
         const b = document.createElement("button");
-        b.textContent = mode === "dhl" ? "Meine CSV-Datei hochladen" : "Import starten";
+        b.textContent = mode === "dhl" ? "Meine CSV-Datei hochladen" : "Import speichern";
         document.body.append(b);
         b.onclick = () => {
           expect(file.files.length === 1, "CSV fehlt");

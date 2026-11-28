@@ -13,7 +13,7 @@ const Versand = (() => {
     },
     gk: {
       label: "Warenpost International",
-      url: "https://geschaeftskunden.dhl.de/",
+      url: "https://geschaeftskunden.dhl.de/content/vls/vc/ShipmentImport",
     },
   };
   const settings = {

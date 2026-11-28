@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "PortoPilot für Etsy",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "Lieferanschriften und Käufer-E-Mail in Etsy anzeigen und ausgewählte Bestellungen zum Versand vorbereiten.",
   "browser_specific_settings": {
     "gecko": {
@@ -32,6 +32,11 @@
   },
   "content_scripts": [
     {
+      "matches": ["https://geschaeftskunden.dhl.de/vls/vc/ShipmentImport*"],
+      "all_frames": true,
+      "js": ["core.js", "carrier.js"]
+    },
+    {
       "matches": [
         "https://www.etsy.com/your/orders/sold*",
         "https://www.etsy.com/*/your/orders/sold*"
@@ -51,6 +56,7 @@
         "https://www.dhl.de/de/privatkunden/pakete-versenden/online-frankieren.html*",
         "https://geschaeftskunden.dhl.de/*"
       ],
+      "exclude_matches": ["https://geschaeftskunden.dhl.de/vls/vc/ShipmentImport*"],
       "js": [
         "core.js",
         "carrier.js"

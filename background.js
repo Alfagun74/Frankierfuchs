@@ -16,7 +16,7 @@ function validGK(value) {
   ) {
     throw Error("Bitte eine Import-URL von geschaeftskunden.dhl.de verwenden.");
   }
-  return u.href;
+  return u.pathname === "/" ? Versand.targets.gk.url : u.href;
 }
 async function start(msg, sender) {
   const from = new URL(sender.url);
@@ -69,9 +69,11 @@ browser.runtime.onMessage.addListener((msg, sender) => {
   if (msg.type === "options") return browser.runtime.openOptionsPage();
   if (msg.type === "start") return start(msg, sender);
   const job = jobs.get(sender.tab?.id);
+  const page = sender.url ? new URL(sender.url) : null;
+  const gkImportFrame = job?.kind === "gk" && page?.pathname === "/vls/vc/ShipmentImport";
   if (
-    !job || new URL(sender.url).origin !== new URL(job.url).origin ||
-    sender.frameId !== 0
+    !job || page?.origin !== new URL(job.url).origin ||
+    (sender.frameId !== 0 && !gkImportFrame)
   ) {
     return Promise.resolve(null);
   }

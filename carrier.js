@@ -3,6 +3,7 @@
   const api = (type, data = {}) => browser.runtime.sendMessage({ type, ...data });
   let job = await api("job");
   if (!job || job.stage === "done") return;
+  if (job.kind === "gk" && location.pathname === "/content/vls/vc/ShipmentImport") return;
   const title = Versand.targets[job.kind].label;
   const box = document.createElement("aside"), root = box.attachShadow({ mode: "open" });
   box.style.cssText = "position:fixed;right:12px;bottom:12px;z-index:2147483646";
@@ -163,10 +164,12 @@
       }
       return true;
     }
+    const dhlPicker = document.getElementById("csvShipmentImport-template");
+    if (normalize(dhlPicker?.closest(".advanced-select__control")?.textContent) === job.s.template) return true;
     const pickers = [...document.querySelectorAll('[role="combobox"], button[aria-haspopup="listbox"]')]
       .filter(visible);
     if (pickers.some((e) => normalize(e.value || e.textContent) === job.s.template)) return true;
-    const picker = pickers.find((e) => {
+    const picker = dhlPicker || pickers.find((e) => {
       const labels = [...(e.labels || [])].map((label) => label.textContent).join(" ");
       const labelledBy = (e.getAttribute("aria-labelledby") || "").split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent || "").join(" ");
@@ -240,7 +243,10 @@
         !!control(/^Import starten$/i);
       if (!importPage || !file) {
         const importLink = control(/^(?:CSV\s+)?(?:Sendungsdaten importieren|Sendungsdatenimport)$/i);
-        const shipping = control(/^Versenden$/i);
+        const shipping = control(/^Versenden$/i) ||
+          [...document.querySelectorAll("nav *")].find((e) =>
+            !e.children.length && visible(e) && normalize(e.textContent) === "Paket"
+          );
         if (importLink && !file && importLink !== shipping) {
           clickOnce(importLink);
 
@@ -273,7 +279,7 @@
       return;
     }
     if (job.stage === "attached") {
-      const action = control(gk ? /^Import starten$/i : /^Meine CSV[- ]Datei hochladen$/i);
+      const action = control(gk ? /^Import (?:speichern|starten)$/i : /^Meine CSV[- ]Datei hochladen$/i);
       if (!action) {
         if (gk) clickOnce(control(/^Datei hochladen$/i));
         say("Datei zugeordnet. Warte auf die Freigabe des Imports.");
