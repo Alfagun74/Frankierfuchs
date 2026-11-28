@@ -1,0 +1,277 @@
+"use strict";
+(async () => {
+  const api = (type, data = {}) => browser.runtime.sendMessage({ type, ...data });
+  let job = await api("job");
+  if (!job || job.stage === "done") return;
+  const title = Versand.targets[job.kind].label;
+  const box = document.createElement("aside"), root = box.attachShadow({ mode: "open" });
+  box.style.cssText = "position:fixed;right:12px;bottom:12px;z-index:2147483646";
+  const css = document.createElement("style");
+  css.textContent =
+    "section{background:#fff;color:#211e18;box-shadow:0 2px 18px #0003;border:1px solid #aaa;border-radius:10px;padding:12px 14px;max-width:330px;font:14px/1.4 system-ui}p{margin:4px 0}button{margin:4px 6px 0 0;padding:4px 8px;cursor:pointer}";
+  const panel = document.createElement("section"),
+    heading = document.createElement("strong"),
+    status = document.createElement("p"),
+    actions = document.createElement("div");
+  heading.textContent = "PortoPilot · " + title;
+  status.setAttribute("aria-live", "polite");
+  panel.append(heading, status, actions);
+  root.append(css, panel);
+  document.body.append(box);
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const normalize = (s) => (s || "").trim().replace(/\s+/g, " ");
+  const visible = (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
+  const elements = () =>
+    [...document.querySelectorAll("button,a,[role=button],input[type=submit]")].filter((e) =>
+      visible(e) && !e.disabled && e.getAttribute("aria-disabled") !== "true"
+    );
+  const control = (rx) =>
+    elements().find((e) => rx.test(normalize(e.innerText || e.value || e.getAttribute("aria-label"))));
+  function button(label, fn) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = label;
+    b.onclick = (e) => {
+      if (e.isTrusted) fn();
+    };
+    actions.append(b);
+  }
+  const say = (s) => {
+    if (status.textContent !== s) status.textContent = s;
+  };
+  function download() {
+    const bytes = Versand.fileData(job.kind, job.orders, job.s);
+    const url = URL.createObjectURL(new Blob([bytes], { type: "text/csv" })), a = document.createElement("a");
+    a.href = url;
+    a.download = "PortoPilot-" + job.kind + ".csv";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 12000);
+  }
+  if (job.kind !== "post") button("CSV speichern", download);
+  async function advance(to) {
+    const ok = await api("advance", { from: job.stage, to, index: job.index });
+    if (!ok) throw Error("Der Auftrag hat sich geändert. Seite neu laden.");
+    job = await api("job");
+  }
+  function fill(input, value) {
+    input.focus({ preventScroll: true });
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+    input.blur();
+  }
+  let timer, locked = false, stopped = false, manual, formOpened = false, attempts = 0;
+  const pageText = () => document.body.innerText.replace(panel.innerText, "");
+  async function finishPost() {
+    if (job.index + 1 < job.orders.length) {
+      await advance("ready");
+      location.assign(job.url);
+    } else {
+      await advance("done");
+      say(job.orders.length + " Warensendung(en) im Warenkorb. Bitte prüfen.");
+      stopped = true;
+      manual?.remove();
+    }
+  }
+  async function post() {
+    if (job.stage === "postSent") {
+      if (
+        /(?:wurde(?:n)? (?:dem |zum |in den )?Warenkorb (?:hinzugefügt|gelegt)|erfolgreich (?:in den Warenkorb gelegt|zum Warenkorb hinzugefügt))/i
+          .test(pageText()) ||
+        /[?&]type=ShoppingCart(?:&|$)|\/(?:warenkorb|cart)(?:\/|$)/i.test(location.href)
+      ) {
+        await finishPost();
+        return;
+      }
+      say(
+        "Warenkorb für #" + job.orders[job.index].id +
+          " prüfen. Nach einer Fehlermeldung die Eingabe im Portal korrigieren.",
+      );
+      if (!manual) {
+        button("Position im Warenkorb bestätigt", () => runManual(finishPost));
+        manual = actions.lastChild;
+      }
+      return;
+    }
+    if (job.stage !== "ready") return;
+    const first = document.querySelector('input[name="letter-receiver-name2"]');
+    if (!first) {
+      const address = control(/^Adresseingabe$/i);
+      const selected = document.querySelector("[role=row][aria-selected=true],tr[aria-selected=true]");
+      if (!formOpened && address && selected && /Warensendung bis 1[.\s]?000 g/i.test(selected.textContent)) {
+        formOpened = true;
+        address.click();
+      } else say("Warte auf die Warensendung bis 1.000 g und die Adresseingabe.");
+      return;
+    }
+    if (!/[?&]type=LetterAddress\b/.test(location.search)) return;
+    const o = job.orders[job.index], pairs = [];
+    for (const [role, a] of [["receiver", o], ["sender", job.s]]) {
+      for (
+        const [suffix, field] of Object.entries({
+          name2: "name",
+          name3: "extra",
+          street: "street",
+          streetNumber: "number",
+          plz: "zip",
+          city: "city",
+        })
+      ) {
+        const selector = 'input[name="letter-' + role + "-" + suffix + '"]';
+        const input = document.querySelector(selector);
+        if (!input) throw Error("Postformular geändert. Feld fehlt: " + suffix);
+        if (input.maxLength >= 0 && a[field].length > input.maxLength) {
+          throw Error("Eingabe zu lang: " + field + ". Bitte im Postformular prüfen.");
+        }
+        pairs.push([selector, a[field]]);
+      }
+    }
+    for (const [sel, value] of pairs) {
+      const input = document.querySelector(sel);
+      if (input.value !== value) {
+        fill(input, value);
+        await wait(55);
+      }
+    }
+    await wait(400);
+    if (!pairs.every(([sel, value]) => document.querySelector(sel)?.value === value)) {
+      throw Error("Die Post hat Adressfelder geändert. Bitte im Formular prüfen.");
+    }
+    if (
+      pairs.some(([sel]) => {
+        const e = document.querySelector(sel);
+        return e.getAttribute("aria-invalid") === "true" || !e.validity.valid;
+      })
+    ) throw Error("Die Post meldet einen Adressfehler. Bitte die markierten Felder prüfen.");
+    const cart = control(/^In den Warenkorb$/i);
+    if (!cart) {
+      say("Druckformat und Pflichtfelder im Postformular prüfen.");
+      return;
+    }
+    await advance("postSent");
+    cart.click();
+  }
+  function selectTemplate() {
+    const selects = [...document.querySelectorAll("select")].filter((e) => visible(e));
+    for (const s of selects) {
+      const option = [...s.options].find((o) => normalize(o.text) === job.s.template);
+      if (!option) continue;
+      if (s.value !== option.value) {
+        s.value = option.value;
+        s.dispatchEvent(new Event("change", { bubbles: true }));
+        return false;
+      }
+      return true;
+    }
+    return [...document.querySelectorAll("[role=combobox],input[readonly],button[aria-haspopup=listbox]")]
+      .some((e) => visible(e) && normalize(e.value || e.textContent) === job.s.template);
+  }
+  const clicked = new WeakSet();
+  function clickOnce(el) {
+    if (el && !clicked.has(el)) {
+      clicked.add(el);
+      el.click();
+    }
+  }
+  function attach(input) {
+    const bytes = Versand.fileData(job.kind, job.orders, job.s), dt = new DataTransfer();
+    dt.items.add(new File([bytes], "PortoPilot-" + job.kind + ".csv", { type: "text/csv" }));
+    input.files = dt.files;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  async function batch() {
+    const gk = job.kind === "gk", txt = pageText();
+    if (job.stage === "cartSent") {
+      if (
+        /(?:[?&]type=ShoppingCart(?:&|$)|\/warenkorb(?:\/|$))/i.test(location.href) ||
+        document.querySelector("h1,h2") &&
+          [...document.querySelectorAll("h1,h2")].some((h) => /^Warenkorb$/i.test(normalize(h.textContent)))
+      ) {
+        await advance("done");
+        stopped = true;
+        say("DHL-Warenkorb geöffnet. Bitte die " + job.orders.length + " Position(en) prüfen.");
+      } else say("Warenkorb wurde angefordert. Bitte die Anzahl im Portal prüfen.");
+      return;
+    }
+    if (job.stage === "uploaded") {
+      if (gk) {
+        if (/Import erfolgreich|Sendungen erfolgreich importiert|Import abgeschlossen/i.test(txt)) {
+          await advance("done");
+          stopped = true;
+          say("Import abgeschlossen. Vorbereitete Sendungen im Portal prüfen.");
+        } else say("Import angefordert. Importprotokoll und ggf. Zollangaben im Portal prüfen.");
+      } else {
+        const cart = control(/^(?:Weiter )?zum Warenkorb$/i);
+        const count = txt.match(/(\d+)\s+(?:Eintr[aä]g(?:e)?|Datens[aä]tz(?:e)?)\s+(?:gelesen|importiert)/i);
+        if (count && Number(count[1]) !== job.orders.length) {
+          say("Abweichende Importmenge. Bitte das DHL-Protokoll prüfen.");
+          return;
+        }
+        if (cart && /Datenimport erfolgreich|erfolgreich importiert|Einträge gelesen/i.test(txt)) {
+          await advance("cartSent");
+          cart.click();
+        } else say("CSV hochgeladen. DHL-Importmeldung prüfen.");
+      }
+      return;
+    }
+    const file = document.querySelector(gk ? "input[type=file]" : "input#csv-file[type=file]");
+    if (gk) {
+      if (!/Sendungsdaten[- ]?import|Sendungsdaten importieren/i.test(txt) || !file) {
+        clickOnce(control(/^(?:CSV\s+)?Sendungsdaten importieren$/i));
+        say("Im Geschäftskundenportal anmelden und „CSV Sendungsdaten importieren“ öffnen.");
+        return;
+      }
+      if (!selectTemplate()) {
+        say("Importvorlage „" + job.s.template + "“ auswählen. Ersteinrichtung siehe Einstellungen.");
+        return;
+      }
+    }
+    if (!file) {
+      say("Warte auf den DHL-Datenimport.");
+      return;
+    }
+    if (job.stage === "ready") {
+      attach(file);
+      await advance("attached");
+      return;
+    }
+    if (job.stage === "attached") {
+      const action = control(gk ? /^Import starten$/i : /^Meine CSV[- ]Datei hochladen$/i);
+      if (!action) {
+        if (gk) clickOnce(control(/^Datei hochladen$/i));
+        say("Datei zugeordnet. Warte auf die Freigabe des Imports.");
+        return;
+      }
+      await advance("uploaded");
+      action.click();
+    }
+  }
+  async function runManual(fn) {
+    if (locked) return;
+    locked = true;
+    try {
+      await fn();
+    } catch (e) {
+      say(e.message);
+    } finally {
+      locked = false;
+    }
+  }
+  async function tick() {
+    if (locked || stopped) return;
+    locked = true;
+    try {
+      if (job.kind === "post") await post();
+      else await batch();
+    } catch (e) {
+      stopped = true;
+      say(e.message);
+    } finally {
+      locked = false;
+      if (!stopped && ++attempts < 1800) timer = setTimeout(tick, 1000);
+    }
+  }
+  addEventListener("pagehide", () => clearTimeout(timer), { once: true });
+  tick();
+})();

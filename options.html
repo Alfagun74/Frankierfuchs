@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><title>PortoPilot für Etsy – Einstellungen</title>
+<style>
+body{max-width:680px;margin:40px auto;padding:0 20px;color:#27231e;font:16px/1.5 system-ui;background:#faf9f6}
+form,details{background:white;border:1px solid #ddd6c9;border-radius:10px;padding:18px;margin:16px 0}
+fieldset{border:0;margin:0 0 18px;padding:0;display:grid;gap:10px;grid-template-columns:1fr 1fr}
+legend{font-weight:650;margin-bottom:12px}label{display:grid;gap:3px}input{padding:7px;font:inherit;min-width:0;border:1px solid #bcb6ac;border-radius:5px}.wide{grid-column:1/-1}
+button{padding:8px 14px;font:inherit;cursor:pointer}summary{cursor:pointer;font-weight:600}output{display:block;margin:8px 0}
+</style>
+<h1>PortoPilot für Etsy</h1><form id="form"><fieldset><legend>Absender für den Versand innerhalb Deutschlands</legend>
+<label>Name oder Firma<input name="name" autocomplete="off"></label><label>Adresszusatz<input name="extra"></label>
+<label>Straße<input name="street"></label><label>Hausnummer<input name="number"></label>
+<label>PLZ<input name="zip" pattern="[0-9]{5}" inputmode="numeric"></label><label>Ort<input name="city"></label>
+</fieldset><fieldset><legend>DHL-Geschäftskundenportal</legend>
+<label class="wide">Name deiner Importvorlage<input name="template" required></label>
+<label class="wide">Standardgewicht in kg (optional, nur für gleich schwere Sendungen)<input name="kg" placeholder="Gewicht je Auftrag abfragen" inputmode="decimal"></label><label class="wide">Direktlink zum Sendungsimport (optional)<input name="gkUrl" type="url" placeholder="https://geschaeftskunden.dhl.de/…"></label></fieldset>
+<button>Speichern</button><output id="status" role="status"></output></form>
+<details><summary>Warenpost International einmalig einrichten</summary>
+<ol><li>Lade die Beispieldatei herunter. Öffne im DHL-Geschäftskundenportal unter „Versenden“ die Vorlagen für den Sendungsdatenimport.</li>
+<li>Erstelle eine Vorlage mit dem oben eingetragenen Namen. Wähle UTF-8, Semikolon, eine Kopfzeile und das doppelte Anführungszeichen als Textbegrenzung.</li>
+<li>Ordne die Spalten den Empfängerfeldern, der Sendungsreferenz und dem Gewicht in kg zu. Das Land verwendet ISO-2. Verwende den Punkt als Dezimaltrennzeichen.</li>
+<li>Hinterlege deinen Absender, deine Abrechnungsnummer und Warenpost International als feste Werte oder als Sendungsvorlage. Wähle Premium in der Vorlage, falls gewünscht.</li>
+<li>Speichere die Vorlage. Kopiere bei Bedarf die Adresse der Importseite in das optionale Direktlink-Feld. Nach dem Import kannst du Pflichtfelder und Zollpositionen in der Sendungsübersicht ergänzen.</li></ol>
+<button id="sample" type="button">Beispiel-CSV herunterladen</button></details>
+<p>Auf Etsy startet ein Klick auf die Versandart die Übergabe. Umschalt-Klick öffnet die Adressprüfung. Für mehrere Bestellungen nutzt du die Etsy-Häkchen und die Leiste „Ausgewählte Bestellungen“.</p>
+<script src="core.js"></script><script src="options.js"></script></html>

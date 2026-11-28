@@ -1,0 +1,224 @@
+"use strict";
+(() => {
+  const rowSelector = ".panel-body-row";
+  const ui = "data-alkan-versand";
+  let timer, toolbar, busy = false;
+  const labels = {
+    name: "Empfänger",
+    extra: "Adresszusatz",
+    street: "Straße",
+    number: "Hausnummer",
+    zip: "PLZ",
+    city: "Ort",
+    region: "Bundesland / Provinz",
+    country: "Land (ISO2)",
+    kg: "Gewicht inkl. Karton (kg)",
+  };
+  const make = (tag, txt) => {
+    const e = document.createElement(tag);
+    if (txt) e.textContent = txt;
+    return e;
+  };
+  function btn(text, fn) {
+    const b = make("button", text);
+    b.type = "button";
+    b.onclick = fn;
+    return b;
+  }
+  function orderId(row) {
+    const link = row.querySelector('a[href*="order_id="]');
+    return link ? new URL(link.href).searchParams.get("order_id") : "";
+  }
+  function read(row) {
+    const addr = row.querySelector(".address");
+    const field = (c) => Versand.clean(addr?.querySelector(c)?.textContent);
+    const rawCountry = field(".country-name");
+    const street1 = field(".first-line");
+    const street2 = field(".second-line");
+    let street = Versand.splitStreet(street1), extra = street2;
+    if (!street.number && street2 && Versand.splitStreet(street2).number) {
+      street = Versand.splitStreet(street2);
+      extra = street1;
+    }
+    return {
+      id: orderId(row),
+      name: field(".name"),
+      ...street,
+      extra,
+      zip: field(".zip,.postal-code"),
+      city: field(".city,.locality"),
+      region: field(".state,.province,.administrative-area"),
+      country: Versand.country(rawCountry),
+      raw: addr?.innerText.trim() || addr?.textContent.trim() || "",
+      kg: "",
+    };
+  }
+  function selected(row) {
+    const host = row.querySelector("clg-checkbox");
+    const input = host?.shadowRoot?.querySelector("input[type=checkbox]") ||
+      row.querySelector("input[type=checkbox]");
+    if (input) return input.checked;
+    return host?.checked === true || ["", "true"].includes(host?.getAttribute("checked")) ||
+      host?.getAttribute("aria-checked") === "true";
+  }
+  function close(d) {
+    d.close();
+    d.remove();
+  }
+  function message(text) {
+    const d = make("dialog");
+    d.setAttribute(ui, "dialog");
+    d.append(
+      make("p", text),
+      btn("Schließen", () => close(d)),
+      btn("Einstellungen", () => browser.runtime.sendMessage({ type: "options" })),
+    );
+    document.body.append(d);
+    d.addEventListener("close", () => d.remove());
+    d.showModal();
+  }
+  const send = (kind, orders) => browser.runtime.sendMessage({ type: "start", kind, orders });
+  function review(kind, orders) {
+    const d = make("dialog");
+    d.setAttribute(ui, "dialog");
+    d.append(make("h2", Versand.targets[kind].label));
+    const form = make("form"), entries = [];
+    for (const o of orders) {
+      const group = make("fieldset");
+      group.append(make("legend", "Bestellung #" + o.id), make("pre", o.raw));
+      const data = {};
+      for (const field of [...Versand.fields, ...(kind === "gk" ? ["kg"] : [])]) {
+        const label = make("label", labels[field]), input = make("input");
+        input.value = o[field];
+        if (field === "kg") input.placeholder = "z. B. 0,110";
+        label.append(input);
+        group.append(label);
+        data[field] = input;
+      }
+      entries.push(data);
+      form.append(group);
+    }
+    const error = make("p");
+    error.setAttribute("role", "alert");
+    const go = make("button", "Zum Versandportal");
+    go.type = "submit";
+    form.append(error, go, btn("Abbrechen", () => close(d)));
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      go.disabled = true;
+      try {
+        const edited = orders.map((o, i) => {
+          const a = { ...o };
+          for (const [k, input] of Object.entries(entries[i])) a[k] = input.value.trim();
+          a.country = Versand.country(a.country);
+          a.kg = a.kg.replace(",", ".");
+          return a;
+        });
+        await send(kind, edited);
+        close(d);
+      } catch (e) {
+        error.textContent = e.message;
+        go.disabled = false;
+      }
+    };
+    d.addEventListener("close", () => d.remove());
+    d.append(form);
+    document.body.append(d);
+    d.showModal();
+  }
+  async function launch(kind, rows, edit) {
+    if (busy) return;
+    busy = true;
+    try {
+      if (!rows.length) throw Error("Bitte links an der Bestellung ein Etsy-Häkchen setzen.");
+      const orders = rows.map(read);
+      const s = await browser.storage.local.get(Versand.settings);
+      if (kind === "gk") { for (const order of orders) order.kg = s.kg; }
+      if (kind !== "gk") {
+        if (Versand.senderIssue(s)) {
+          await browser.runtime.sendMessage({ type: "options" });
+          message(Versand.senderIssue(s));
+          return;
+        }
+      }
+      if (edit || orders.some((o) => Versand.issue(o, kind))) review(kind, orders);
+      else await send(kind, orders);
+    } catch (e) {
+      message(e.message);
+    } finally {
+      busy = false;
+    }
+  }
+  function actions(getRows) {
+    const group = make("div");
+    group.className = "alkan-buttons";
+    for (const [kind, target] of Object.entries(Versand.targets)) {
+      const b = btn(target.label, (e) => {
+        if (e.isTrusted) launch(kind, getRows(), e.shiftKey);
+      });
+      b.title = "An " + target.label + " übergeben · Umschalt-Klick zum Prüfen";
+      group.append(b);
+    }
+    return group;
+  }
+  function scan() {
+    const rows = [...document.querySelectorAll(rowSelector)].filter(orderId);
+    for (const row of rows) {
+      const toggle = [...row.querySelectorAll("button[aria-controls][aria-expanded]")].find((b) =>
+        /^(Versand an|Ship to|Shipping address)$/i.test(b.textContent.trim())
+      );
+      if (!toggle) continue;
+      if (toggle.getAttribute("aria-expanded") === "false") toggle.click();
+      const address = document.getElementById(toggle.getAttribute("aria-controls"))?.querySelector(
+        ".address",
+      );
+      if (!address) continue;
+      let block = address.parentElement.querySelector("[" + ui + "=row]");
+      if (!block) {
+        block = make("div");
+        block.setAttribute(ui, "row");
+        block.append(make("div"), actions(() => [row]));
+        address.after(block);
+      }
+      const mail = row.querySelector('a[href^="mailto:" i]');
+      let value = mail?.getAttribute("href")?.slice(7).split("?")[0] || "";
+      try {
+        value = decodeURIComponent(value);
+      } catch {}
+      const line = block.firstElementChild;
+      if (line.dataset.email !== value) {
+        line.dataset.email = value;
+        line.replaceChildren(document.createTextNode("Käufer-E-Mail · "));
+        if (value && !/[\r\n]/.test(value)) {
+          const a = make("a", value);
+          a.href = "mailto:" + encodeURIComponent(value).replace("%40", "@");
+          line.append(a);
+        } else line.append("bei Etsy nicht verfügbar");
+      }
+    }
+    if (rows.length && !toolbar?.isConnected) {
+      const section = rows[0].closest(".order-group-list") || rows[0].closest(".panel");
+      if (section) {
+        toolbar = make("div");
+        toolbar.setAttribute(ui, "toolbar");
+        toolbar.append(
+          make("strong", "Ausgewählte Bestellungen"),
+          actions(() => [...document.querySelectorAll(rowSelector)].filter((r) => orderId(r) && selected(r))),
+          btn("Einstellungen", () => browser.runtime.sendMessage({ type: "options" })),
+        );
+        section.before(toolbar);
+      }
+    } else if (!rows.length && toolbar?.isConnected) toolbar.remove();
+  }
+  const observer = new MutationObserver(() => {
+    clearTimeout(timer);
+    timer = setTimeout(scan, 80);
+  });
+  observer.observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["aria-expanded", "href"],
+  });
+  scan();
+})();

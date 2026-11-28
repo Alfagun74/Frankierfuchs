@@ -1,0 +1,199 @@
+"use strict";
+(async () => {
+  const mode = new URLSearchParams(location.search).get("case");
+  const result = document.querySelector("#result");
+  const expect = (condition, msg) => {
+    if (!condition) throw Error(msg);
+  };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function until(f, msg) {
+    for (let i = 0; i < 100; i++) {
+      if (f()) return;
+      await wait(100);
+    }
+    throw Error(msg);
+  }
+  const script = (name) =>
+    new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "../" + name;
+      s.onload = resolve;
+      s.onerror = reject;
+      document.body.append(s);
+    });
+  const sender = {
+    name: "Musterhaus",
+    extra: "",
+    street: "Dorfstraße",
+    number: "2",
+    zip: "01067",
+    city: "Dresden",
+  };
+  const order = {
+    id: "1234",
+    name: "Probe Test",
+    extra: "",
+    street: "Nebenweg",
+    number: "3",
+    zip: "07743",
+    city: "Jena",
+    country: "DE",
+    region: "",
+    kg: "0.110",
+  };
+  try {
+    if (!mode) {
+      for (const sub of ["etsy", "post", "dhl", "gk"]) {
+        const f = document.createElement("iframe");
+        f.src = "?case=" + sub + (sub === "post" ? "&type=LetterAddress" : "");
+        document.body.append(f);
+        await until(
+          () => f.contentDocument?.querySelector("#result")?.dataset.end,
+          sub + " Zeitüberschreitung",
+        );
+        const status = f.contentDocument.querySelector("#result");
+        expect(status.dataset.end === "pass", sub + ": " + status.textContent);
+      }
+    } else if (mode === "etsy") {
+      document.body.insertAdjacentHTML("beforeend", '<section class="order-group-list"></section>');
+      customElements.define(
+        "clg-checkbox",
+        class extends HTMLElement {
+          constructor() {
+            super();
+            this.attachShadow({ mode: "open" }).innerHTML = "<input type=checkbox>";
+          }
+        },
+      );
+      for (let i = 1; i <= 2; i++) {
+        const row = document.createElement("div");
+        row.className = "panel-body-row";
+        row.innerHTML = '<clg-checkbox></clg-checkbox><a href="?order_id=' + i + '">#' + i +
+          '</a><span hidden><a href="mailto:test' + i +
+          '@example.org">E-Mail</a></span><button aria-controls="adresse' + i +
+          '" aria-expanded="false">Versand an</button><div id="adresse' + i +
+          '" hidden><div class="address"><span class="name">Empfänger ' + i +
+          '</span><br><span class="first-line">Testweg 1</span><br><span class="zip">01234</span> <span class="city">Teststadt</span><br><span class="country-name">Deutschland</span></div></div>';
+        const b = row.querySelector("button");
+        b.onclick = () => {
+          b.setAttribute("aria-expanded", "true");
+          row.querySelector("[hidden][id]").hidden = false;
+        };
+        document.querySelector("section").append(row);
+      }
+      window.browser = {
+        storage: { local: { get: async () => ({ ...Versand.settings, ...sender }) } },
+        runtime: {
+          sendMessage: async (m) => {
+            window.lastMessage = m;
+          },
+        },
+      };
+      await script("etsy.js");
+      await until(
+        () => document.querySelectorAll("[data-alkan-versand=row]").length === 2,
+        "Adressleisten fehlen",
+      );
+      const rows = [...document.querySelectorAll(".panel-body-row")];
+      rows.forEach((row, i) => {
+        expect(
+          row.querySelector("[aria-expanded]").getAttribute("aria-expanded") === "true",
+          "Adresse zugeklappt",
+        );
+        expect(
+          row.querySelector("[data-alkan-versand=row] a").textContent === "test" + (i + 1) + "@example.org",
+          "Falsche E-Mail",
+        );
+      });
+      rows[1].querySelector("clg-checkbox").shadowRoot.querySelector("input").checked = true;
+      expect(document.querySelectorAll("[data-alkan-versand=toolbar]").length === 1, "Mehrfachleiste fehlt");
+      rows[0].querySelector("[aria-expanded]").setAttribute("aria-expanded", "false");
+      await until(
+        () => rows[0].querySelector("[aria-expanded]").getAttribute("aria-expanded") === "true",
+        "Adresse nach Neuzeichnung geschlossen",
+      );
+    } else {
+      const job = {
+        kind: mode,
+        index: 0,
+        stage: "ready",
+        orders: [order],
+        s: { ...Versand.settings, ...sender },
+        url: location.href,
+      };
+      window.browser = {
+        runtime: {
+          sendMessage: async (m) => {
+            if (m.type === "job") return structuredClone(job);
+            if (job.stage !== m.from) return false;
+            job.stage = m.to;
+            return true;
+          },
+        },
+      };
+      if (mode === "post") {
+        for (const role of ["receiver", "sender"]) {
+          for (const name of ["name2", "name3", "street", "streetNumber", "plz", "city"]) {
+            const i = document.createElement("input");
+            i.name = "letter-" + role + "-" + name;
+            document.body.append(i);
+          }
+        }
+        const b = document.createElement("button");
+        b.textContent = "In den Warenkorb";
+        document.body.append(b);
+        b.onclick = () => {
+          expect(
+            document.querySelector('[name="letter-receiver-plz"]').value === "07743",
+            "Falsche Empfänger-PLZ",
+          );
+          expect(
+            document.querySelector('[name="letter-sender-name2"]').value === "Musterhaus",
+            "Falscher Absender",
+          );
+          b.after(document.createTextNode("Erfolgreich in den Warenkorb gelegt"));
+        };
+      } else {
+        const file = document.createElement("input");
+        file.type = "file";
+        file.id = "csv-file";
+        document.body.append(file);
+        if (mode === "gk") {
+          const h = document.createElement("h2");
+          h.textContent = "Sendungsdaten importieren";
+          document.body.append(h);
+          const select = document.createElement("select");
+          select.add(new Option(job.s.template));
+          document.body.append(select);
+        }
+        const b = document.createElement("button");
+        b.textContent = mode === "dhl" ? "Meine CSV-Datei hochladen" : "Import starten";
+        document.body.append(b);
+        b.onclick = () => {
+          expect(file.files.length === 1, "CSV fehlt");
+          b.disabled = true;
+          if (mode === "gk") {
+            b.after(document.createTextNode("Import erfolgreich"));
+            return;
+          }
+          b.after(document.createTextNode("Datenimport erfolgreich. 1 Eintrag gelesen."));
+          const cart = document.createElement("button");
+          cart.textContent = "Weiter zum Warenkorb";
+          document.body.append(cart);
+          cart.onclick = () => {
+            const h = document.createElement("h1");
+            h.textContent = "Warenkorb";
+            document.body.prepend(h);
+          };
+        };
+      }
+      await script("carrier.js");
+      await until(() => job.stage === "done", "Übertragung stockt bei " + job.stage);
+    }
+    result.textContent = "BESTANDEN";
+    result.dataset.end = "pass";
+  } catch (e) {
+    result.textContent = e.message;
+    result.dataset.end = "fail";
+  }
+})();

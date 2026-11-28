@@ -1,0 +1,55 @@
+{
+  "manifest_version": 2,
+  "name": "PortoPilot für Etsy",
+  "version": "1.0.0",
+  "description": "Lieferanschriften und Käufer-E-Mail in Etsy anzeigen und ausgewählte Bestellungen zum Versand vorbereiten.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "portopilot@alkanlabs.de",
+      "strict_min_version": "128.0"
+    }
+  },
+  "permissions": [
+    "storage"
+  ],
+  "background": {
+    "scripts": [
+      "core.js",
+      "background.js"
+    ]
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "browser_action": {
+    "default_title": "PortoPilot für Etsy – Einstellungen"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.etsy.com/your/orders/sold*",
+        "https://www.etsy.com/*/your/orders/sold*"
+      ],
+      "js": [
+        "core.js",
+        "etsy.js"
+      ],
+      "css": [
+        "etsy.css"
+      ]
+    },
+    {
+      "matches": [
+        "https://shop.deutschepost.de/internetmarke*",
+        "https://shop.deutschepost.de/shop/*",
+        "https://www.dhl.de/de/privatkunden/pakete-versenden/online-frankieren.html*",
+        "https://geschaeftskunden.dhl.de/*"
+      ],
+      "js": [
+        "core.js",
+        "carrier.js"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,113 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import vm from "node:vm";
+const source = (name) => readFileSync(new URL("../" + name, import.meta.url), "utf8");
+const sender = {
+  name: "Musterhandel",
+  extra: "",
+  street: "Musterweg",
+  number: "8",
+  zip: "09111",
+  city: "Chemnitz",
+};
+const receiver = {
+  id: "10001",
+  name: "Test Müller",
+  extra: "Hof",
+  street: "Nebenweg",
+  number: "2a",
+  zip: "01067",
+  city: "Dresden",
+  region: "",
+  country: "DE",
+  kg: "",
+};
+function runtime() {
+  let onMessage, onClose, tabId = 10;
+  const browser = {
+    runtime: { onMessage: { addListener: (f) => onMessage = f } },
+    browserAction: { onClicked: { addListener() {} } },
+    storage: { local: { get: async (defaults) => ({ ...defaults, ...sender }) } },
+    tabs: {
+      onRemoved: { addListener: (f) => onClose = f },
+      create: async () => ({ id: ++tabId }),
+      update: async () => {},
+    },
+  };
+  const ctx = vm.createContext({ TextEncoder, TextDecoder, URL, Intl, browser });
+  vm.runInContext(source("core.js") + "\n" + source("background.js"), ctx);
+  return {
+    core: vm.runInContext("Versand", ctx),
+    message: (m, s) => onMessage(m, s),
+    close: (id) => onClose(id),
+  };
+}
+const { core } = runtime();
+test("Länder und Hausnummern am Anfang und Ende", () => {
+  for (
+    const [v, code] of [["Deutschland", "DE"], ["Frankreich", "FR"], ["United Kingdom", "GB"], [
+      "Italien",
+      "IT",
+    ], ["Unbekannt", ""]]
+  ) assert.equal(core.country(v), code);
+  for (
+    const [s, street, n] of [
+      ["Dorfstraße 12 a", "Dorfstraße", "12 a"],
+      ["39 Quainton Road", "Quainton Road", "39"],
+      ["10, rue Exemple", "rue Exemple", "10"],
+      ["Straße des 17. Juni 12–14", "Straße des 17. Juni 12–14", ""],
+      ["Nebenweg 3/5", "Nebenweg", "3/5"],
+    ]
+  ) {
+    assert.equal(core.splitStreet(s).street, street);
+    assert.equal(core.splitStreet(s).number, n);
+  }
+});
+test("Produktgrenzen und gemischte Zielländer", () => {
+  assert.equal(core.issue(receiver, "post"), "");
+  assert.ok(core.issue({ ...receiver, country: "FR" }, "dhl"));
+  assert.ok(core.issue(receiver, "gk"));
+  for (const kg of ["0", "0.000", "1.001", "-0.1", ""]) {
+    assert.ok(core.issue({ ...receiver, country: "FR", kg }, "gk"));
+  }
+  assert.equal(core.issue({ ...receiver, country: "FR", kg: "0.110" }, "gk"), "");
+});
+test("CSV erhält Null, Umlaute, Anführungszeichen und Versandprodukt", () => {
+  const bytes = core.fileData("dhl", [{ ...receiver, extra: 'Hof; "B"' }], sender);
+  const csv = new TextDecoder("windows-1252").decode(bytes);
+  assert.ok(csv.includes('Test Müller;"Hof; ""B"""'));
+  assert.ok(csv.includes("01067;Dresden;DEU;PAECKS.DEU"));
+  assert.equal(csv.trim().split("\r\n").length, 2);
+  assert.throws(() => core.fileData("dhl", [{ ...receiver, name: "李" }], sender));
+  const gk = new TextDecoder().decode(
+    core.fileData("gk", [{ ...receiver, country: "FR", kg: "0.110" }], sender),
+  );
+  assert.ok(gk.endsWith("FR;0.110\r\n"));
+  assert.equal(gk.split("\r\n")[0], core.gkHeader.join(";"));
+});
+test("Ein Auftrag je Bestellung, keine fremden Tabs, kein doppeltes Absenden", async () => {
+  const r = runtime(), etsy = { url: "https://www.etsy.com/your/orders/sold", tab: { id: 3 }, frameId: 0 };
+  const request = { type: "start", kind: "dhl", orders: [receiver] };
+  const launched = await Promise.allSettled([r.message(request, etsy), r.message(request, etsy)]);
+  assert.equal(launched.filter((x) => x.status === "fulfilled").length, 1);
+  const tab = { url: core.targets.dhl.url, tab: { id: 11 }, frameId: 0 };
+  assert.equal(await r.message({ type: "job" }, { ...tab, url: "https://example.com" }), null);
+  assert.equal(await r.message({ type: "job" }, { ...tab, frameId: 1 }), null);
+  const step = { type: "advance", from: "ready", to: "attached", index: 0 };
+  assert.equal(await r.message(step, tab), true);
+  assert.equal(await r.message(step, tab), false);
+  await assert.rejects(r.message({ ...request, orders: [receiver, receiver] }, etsy));
+  r.close(11);
+  assert.equal(await r.message({ type: "job" }, tab), null);
+  assert.equal(await r.message(request, etsy), true);
+});
+test("Post-Mehrfachauswahl behält richtige Reihenfolge bei", async () => {
+  const r = runtime(), etsy = { url: "https://www.etsy.com/your/orders/sold", tab: { id: 2 }, frameId: 0 };
+  await r.message({ type: "start", kind: "post", orders: [receiver, { ...receiver, id: "10002" }] }, etsy);
+  const tab = { url: core.targets.post.url, tab: { id: 11 }, frameId: 0 };
+  await r.message({ type: "advance", from: "ready", to: "postSent", index: 0 }, tab);
+  await r.message({ type: "advance", from: "postSent", to: "ready", index: 0 }, tab);
+  const j = await r.message({ type: "job" }, tab);
+  assert.equal(j.orders[j.index].id, "10002");
+});
