@@ -117,12 +117,21 @@
           "Falsche E-Mail",
         );
       });
-      rows[1].querySelector("clg-checkbox").shadowRoot.querySelector("input")
-        .checked = true;
-      expect(
-        document.querySelectorAll("[data-alkan-versand=toolbar]").length === 1,
-        "Mehrfachleiste fehlt",
+      const toolbarSelector = "[data-alkan-versand=toolbar]";
+      expect(!document.querySelector(toolbarSelector), "Sammelleiste ohne Auswahl sichtbar");
+      const checkboxes = rows.map(row =>
+        row.querySelector("clg-checkbox").shadowRoot.querySelector("input")
       );
+      checkboxes[1].click();
+      await until(() => document.querySelector(toolbarSelector), "Sammelleiste fehlt nach Auswahl");
+      checkboxes[0].click();
+      checkboxes[1].click();
+      await wait(120);
+      expect(document.querySelector(toolbarSelector), "Sammelleiste fehlt bei verbleibender Auswahl");
+      checkboxes[0].click();
+      await until(() => !document.querySelector(toolbarSelector), "Sammelleiste fehlt nicht nach Abwahl");
+      checkboxes[1].click();
+      await until(() => document.querySelector(toolbarSelector), "Sammelleiste fehlt nach erneuter Auswahl");
       rows[0].querySelector("[aria-expanded]").setAttribute(
         "aria-expanded",
         "false",
@@ -139,6 +148,7 @@
       await until(() => document.querySelectorAll("[data-alkan-versand=toolbar]").length === 1, "Sammelleiste doppelt");
       rows[1].lastElementChild.remove();
       await until(() => !rows[1].querySelector("[data-alkan-versand=row]"), "Versandknöpfe bei erledigter Bestellung");
+      expect(!document.querySelector(toolbarSelector), "Sammelleiste bei ausschließlich erledigter Auswahl sichtbar");
       const completed = document.createElement("a");
       completed.href = "/your/orders/sold/completed";
       completed.setAttribute("aria-current", "page");

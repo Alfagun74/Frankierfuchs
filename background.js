@@ -39,6 +39,9 @@ async function start(msg, sender) {
   const orders = msg.orders.map((raw) => {
     const o = { id: String(raw.id), kg: Versand.clean(raw.kg), email: Versand.clean(raw.email) };
     for (const f of Versand.fields) o[f] = Versand.clean(raw[f]);
+    if (kind === "gk") {
+      for (const f of Versand.customsFields) o[f] = Versand.clean(raw[f]);
+    }
     if (!/^\d+$/.test(o.id) || ids.has(o.id)) {
       throw Error("Bestellnummer fehlt oder ist doppelt.");
     }
@@ -46,7 +49,7 @@ async function start(msg, sender) {
     if (reserved.has(key(kind, o.id))) {
       throw Error("Für #" + o.id + " ist bereits ein Versandtab offen.");
     }
-    const error = Versand.issue(o, kind);
+    const error = Versand.issue(o, kind) || (kind === "gk" && Versand.customsIssue(o));
     if (error) throw Error("#" + o.id + " · " + error);
     return o;
   });

@@ -1,12 +1,15 @@
 {
   "manifest_version": 2,
   "name": "PortoPilot für Etsy",
-  "version": "1.0.8",
+  "version": "1.0.10",
   "description": "Lieferanschriften und Käufer-E-Mail in Etsy anzeigen und ausgewählte Bestellungen zum Versand vorbereiten.",
   "browser_specific_settings": {
     "gecko": {
       "id": "portopilot@alkanlabs.de",
-      "strict_min_version": "128.0"
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": ["personallyIdentifyingInfo", "financialAndPaymentInfo"]
+      }
     }
   },
   "permissions": [

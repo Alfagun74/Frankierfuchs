@@ -25,14 +25,28 @@
       id: "123456",
       name: "Exemple SARL",
       extra: "Bâtiment B",
-      street: "Rue Exemple",
+      street: "Example Street",
       number: "12",
-      zip: "75001",
-      city: "Paris",
+      country: "GB",
+      zip: "SW1A 1AA",
+      city: "London",
       region: "",
-      country: "FR",
+      ZollSendungsart: "COMMERCIAL_GOODS",
+      ZollWaehrung: "EUR",
+      ZollVersandkosten: "0.00",
+      ...Object.fromEntries(Array.from({ length: Versand.customsPositions }, (_, index) => {
+        const n = index + 1;
+        return [
+          ["ZollBeschreibung" + n, "Plastic figurine"],
+          ["ZollMenge" + n, "1"],
+          ["ZollGewichtKg" + n, "0.020"],
+          ["ZollWarenwert" + n, "10.00"],
+          ["ZollUrsprungsland" + n, "DE"],
+          ["ZollTarifnummer" + n, "392640"],
+        ];
+      }).flat()),
       kg: "0.110", email: "empfang@example.org",
-    }], { name: "Beispielhandel", street: "Musterweg", number: "12", zip: "10115", city: "Berlin", email: "versand@example.org", phone: "+49305550100" });
+    }], { name: "Beispielhandel", extra: "Abteilung Versand", street: "Musterweg", number: "12", zip: "10115", city: "Berlin", email: "versand@example.org", phone: "+49305550100", billingNumber: "22222222226601" });
     const url = URL.createObjectURL(new Blob([bytes], { type: "text/csv" }));
     const a = document.createElement("a");
     a.href = url;

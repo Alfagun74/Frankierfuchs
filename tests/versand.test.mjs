@@ -116,8 +116,45 @@ test("CSV erhält Null, Umlaute, Anführungszeichen und Versandprodukt", () => {
   assert.equal(data.AbsenderPLZ, sender.zip);
   assert.equal(data.AbsenderOrt, sender.city);
   assert.equal(data.AbsenderLandISO2, "DE");
+  assert.equal(data.Produktkennung, "V66WPI");
+  assert.equal(data.Abrechnungsnummer, "");
+  assert.match(core.senderIssue(sender, "gk"), /Abrechnungsnummer/);
+  assert.match(core.senderIssue({ ...sender, billingNumber: "01234567890101" }, "gk"), /Abrechnungsnummer/);
+  assert.equal(core.senderIssue({ ...sender, billingNumber: "012345678966AB" }, "gk"), "");
+  assert.equal(core.senderIssue({ ...sender, billingSource: "template" }, "gk"), "");
+  const batch = new TextDecoder().decode(core.fileData("gk", [
+    { ...receiver, id: "001", name: 'Élodie; "B"', country: "FR", kg: "0.110" },
+    { ...receiver, id: "002", name: "Zoë", country: "BE", kg: "0.245" },
+  ], { ...sender, billingNumber: "012345678966AB" })).trimEnd().split("\r\n");
+  assert.equal(batch.length, 3);
+  assert.ok(batch[1].startsWith('001;"Élodie; ""B"""'));
+  assert.ok(batch[2].startsWith("002;Zoë;"));
+  assert.ok(batch[1].includes(";FR;0.110;"));
+  assert.ok(batch[2].includes(";BE;0.245;"));
+  assert.ok(batch.slice(1).every(line => line.includes(";V66WPI;012345678966AB;")));
   assert.match(core.senderIssue({ ...sender, phone: "" }, "gk"), /Telefon/);
   assert.equal(gk.split("\r\n")[0], core.gkHeader.join(";"));
+});
+test("Zollangaben für Großbritannien und leere Zollspalten für Frankreich", () => {
+  const gb = {
+    ...receiver, country: "GB", kg: "0.110",
+    ZollSendungsart: "COMMERCIAL_GOODS", ZollWaehrung: "EUR", ZollVersandkosten: "0,00",
+    ZollBeschreibung1: "Plastic figurine", ZollMenge1: "2", ZollGewichtKg1: "0,080",
+    ZollWarenwert1: "10,00", ZollUrsprungsland1: "DE", ZollTarifnummer1: "392640",
+  };
+  assert.equal(core.customsIssue(gb), "");
+  assert.match(core.customsIssue({ ...gb, ZollVersandkosten: "" }), /Versandkosten/);
+  assert.match(core.customsIssue({ ...gb, ZollGewichtKg1: "0,120" }), /Versandgewicht/);
+  const fr = { ...receiver, country: "FR", kg: "0.200" };
+  assert.equal(core.customsIssue(fr), "");
+  const [header, rowGB, rowFR] = new TextDecoder().decode(core.fileData("gk", [gb, fr], sender))
+    .split("\r\n").map(line => line.split(";"));
+  assert.equal(rowGB.length, header.length);
+  assert.equal(rowFR.length, header.length);
+  assert.equal(rowGB[header.indexOf("ZollVersandkosten")], "0.00");
+  assert.equal(rowGB[header.indexOf("ZollGewichtKg1")], "0.080");
+  assert.equal(rowGB[header.indexOf("ZollWarenwert1")], "10.00");
+  assert.ok(core.customsFields.every(key => rowFR[header.indexOf(key)] === ""));
 });
 test("Ein Auftrag je Bestellung, keine fremden Tabs, kein doppeltes Absenden", async () => {
   const r = runtime(),

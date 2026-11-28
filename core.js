@@ -25,10 +25,29 @@ const Versand = (() => {
     city: "",
     email: "",
     phone: "",
+    billingNumber: "",
+    billingSource: "csv",
     gkUrl: "",
     kg: "",
     template: "Etsy Warenpost International",
   };
+  const customsItemFields = {
+    Beschreibung: "Warenbeschreibung für den Zoll",
+    Menge: "Stückzahl",
+    GewichtKg: "Nettogewicht der Position (kg)",
+    Warenwert: "Warenwert je Stück",
+    Ursprungsland: "Ursprungsland (ISO-2)",
+    Tarifnummer: "Zolltarifnummer",
+  };
+  const customsPositions = 4;
+  const customsFields = [
+    "ZollSendungsart", "ZollWaehrung", "ZollVersandkosten",
+    ...Array.from({ length: customsPositions }, (_, i) =>
+      Object.keys(customsItemFields).map((key) => "Zoll" + key + (i + 1))
+    ).flat(),
+  ];
+  const eu = new Set("AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK".split(" "));
+  const needsCustoms = (country) => known.has(country) && !eu.has(country);
   const gkHeader = [
     "EtsyReferenz",
     "Name",
@@ -50,6 +69,9 @@ const Versand = (() => {
     "AbsenderLandISO2",
     "AbsenderEmail",
     "AbsenderTelefon",
+    "Produktkennung",
+    "Abrechnungsnummer",
+    ...customsFields,
   ];
   const fields = [
     "name",
@@ -62,6 +84,35 @@ const Versand = (() => {
     "country",
   ];
   const clean = (v) => String(v ?? "").trim();
+  const decimal = (v) => clean(v).replace(",", ".");
+  function customsIssue(order) {
+    if (!needsCustoms(order.country) && !customsFields.some((key) => clean(order[key]))) return "";
+    if (order.ZollSendungsart !== "COMMERCIAL_GOODS" || !/^[A-Z]{3}$/.test(order.ZollWaehrung)) {
+      return "Für den Zoll bitte Handelsware und eine dreistellige Währung angeben.";
+    }
+    if (!/^\d+(?:\.\d{1,2})?$/.test(decimal(order.ZollVersandkosten))) {
+      return "Versandkosten für den Zoll angeben, bei Gratisversand 0,00.";
+    }
+    let positions = 0;
+    let weight = 0;
+    for (let i = 1; i <= customsPositions; i++) {
+      const { Beschreibung, Menge, GewichtKg, Warenwert, Ursprungsland, Tarifnummer } =
+        Object.fromEntries(Object.keys(customsItemFields).map((key) => [key, clean(order["Zoll" + key + i])]));
+      if (![Beschreibung, Menge, GewichtKg, Warenwert, Ursprungsland, Tarifnummer].some(Boolean)) continue;
+      positions++;
+      if (positions !== i) return "Zollpositionen ohne Lücken ab Position 1 ausfüllen.";
+      if (!Beschreibung || !/^[1-9]\d*$/.test(Menge) ||
+          !/^\d+(?:\.\d{1,3})?$/.test(decimal(GewichtKg)) || Number(decimal(GewichtKg)) <= 0 ||
+          !/^\d+(?:\.\d{1,2})?$/.test(decimal(Warenwert)) || Number(decimal(Warenwert)) <= 0 ||
+          !known.has(Ursprungsland) || !/^(?:\d{6}|\d{8}|\d{10})$/.test(Tarifnummer)) {
+        return "Zollposition " + i + " prüfen: Beschreibung, Menge, Nettogewicht, Stückwert, Ursprungsland und Zolltarifnummer.";
+      }
+      weight += Math.round(Number(decimal(GewichtKg)) * 1000);
+    }
+    if (!positions) return "Mindestens eine Zollposition ausfüllen.";
+    if (weight > Math.round(Number(order.kg) * 1000)) return "Das Nettogewicht der Zollpositionen überschreitet das Versandgewicht.";
+    return "";
+  }
   function splitStreet(line) {
     const rear = clean(line).match(
       /^(.+?)[ ,]+(\d+[a-z]?(?:\s?[-/]\s?\d+[a-z]?)?(?:\s[a-z])?)$/i,
@@ -121,6 +172,9 @@ const Versand = (() => {
     }
     if (kind === "gk" && !/\d/.test(clean(s.phone))) {
       return "Bitte zuerst die Absender-Telefonnummer für Warenpost International speichern.";
+    }
+    if (kind === "gk" && s.billingSource !== "template" && !/^\d{10}66[A-Z0-9]{2}$/i.test(clean(s.billingNumber))) {
+      return "Bitte die 14-stellige DHL-Abrechnungsnummer für Warenpost International (Verfahren 66) in den Einstellungen speichern.";
     }
     return [s.name, s.street, s.number, s.city].every(clean) &&
         /^\d{5}$/.test(s.zip)
@@ -185,6 +239,9 @@ const Versand = (() => {
               "DE",
               s.email,
               s.phone,
+              "V66WPI",
+              s.billingSource === "template" ? "" : clean(s.billingNumber).toUpperCase(),
+              ...customsFields.map((key) => /Versandkosten|GewichtKg|Warenwert/.test(key) ? decimal(a[key]) : a[key]),
             ],
           ),
         ]),
@@ -224,6 +281,11 @@ const Versand = (() => {
     settings,
     fields,
     gkHeader,
+    customsFields,
+    customsItemFields,
+    customsPositions,
+    customsIssue,
+    needsCustoms,
     country,
     splitStreet,
     issue,

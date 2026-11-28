@@ -90,6 +90,29 @@
     d.showModal();
   }
   const send = (kind, orders) => browser.runtime.sendMessage({ type: "start", kind, orders });
+  function customsInputs(group, data, order) {
+    const details = make("details");
+    details.open = Versand.needsCustoms(order.country);
+    details.append(make("summary", "Zollangaben"));
+    const add = (parent, key, text) => {
+      const label = make("label", text), input = make("input");
+      label.append(input);
+      parent.append(label);
+      data[key] = input;
+    };
+    add(details, "ZollWaehrung", "Währung laut Bestellung (ISO-3, z. B. EUR)");
+    add(details, "ZollVersandkosten", "Berechnete Versandkosten (0,00 bei Gratisversand)");
+    for (let i = 1; i <= Versand.customsPositions; i++) {
+      const item = make("details");
+      item.open = i === 1;
+      item.append(make("summary", "Warenposition " + i));
+      for (const [key, text] of Object.entries(Versand.customsItemFields)) {
+        add(item, "Zoll" + key + i, text);
+      }
+      details.append(item);
+    }
+    group.append(details);
+  }
   function review(kind, orders) {
     const d = make("dialog");
     d.setAttribute(ui, "dialog");
@@ -109,6 +132,7 @@
         group.append(label);
         data[field] = input;
       }
+      if (kind === "gk") customsInputs(group, data, o);
       entries.push(data);
       form.append(group);
     }
@@ -128,6 +152,14 @@
           }
           a.country = Versand.country(a.country);
           a.kg = a.kg.replace(",", ".");
+          if (kind === "gk" && (Versand.needsCustoms(a.country) || Versand.customsFields.some((key) => a[key]))) {
+            a.ZollSendungsart = "COMMERCIAL_GOODS";
+            a.ZollWaehrung = a.ZollWaehrung.toUpperCase();
+            for (let n = 1; n <= Versand.customsPositions; n++) {
+              const key = "ZollUrsprungsland" + n;
+              a[key] = Versand.country(a[key]);
+            }
+          }
           return a;
         });
         await send(kind, edited);
@@ -158,7 +190,8 @@
         message(senderError);
         return;
       }
-      if (edit || orders.some((o) => Versand.issue(o, kind) || (kind === "gk" && !o.email))) {
+      if (edit || orders.some((o) => Versand.issue(o, kind) ||
+        (kind === "gk" && (!o.email || Versand.needsCustoms(o.country))))) {
         review(kind, orders);
       } else await send(kind, orders);
     } catch (e) {
@@ -252,7 +285,7 @@
     document.querySelectorAll(toolbarSelector).forEach((node) => {
       if (node !== toolbar) node.remove();
     });
-    if (!section) {
+    if (!section || !openRows.some(selected)) {
       toolbar?.remove();
       return;
     }
@@ -269,16 +302,20 @@
     }
     if (section.previousElementSibling !== toolbar) section.before(toolbar);
   }
-  const observer = new MutationObserver(() => {
+  function scheduleScan() {
     clearTimeout(timer);
     timer = setTimeout(scan, 80);
-  });
+  }
+  const observer = new MutationObserver(scheduleScan);
   observer.observe(document.body, {
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ["aria-expanded", "href", "disabled", "aria-disabled", "aria-label", "aria-current"],
+    attributeFilter: ["aria-expanded", "href", "disabled", "aria-disabled", "aria-label", "aria-current", "checked", "aria-checked"],
   });
+  // Native input events cross the shadow boundary of Etsy's checkbox component.
+  document.addEventListener("input", scheduleScan, true);
+  document.addEventListener("change", scheduleScan, true);
   addEventListener("popstate", scan);
   scan();
 })();

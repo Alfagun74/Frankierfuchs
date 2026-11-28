@@ -1,0 +1,48 @@
+name: Publish Firefox add-on
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firefox-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && github.repository == 'Alfagun74/PortoPilot'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: node --test tests/versand.test.mjs
+      - name: Prepare extension
+        run: |
+          mkdir extension
+          cp manifest.json core.js background.js etsy.js etsy.css carrier.js options.html options.js extension/
+          cp -r icons extension/
+          node --input-type=module <<'JS'
+          import { readFileSync, writeFileSync } from "node:fs";
+          const path = "extension/manifest.json";
+          const manifest = JSON.parse(readFileSync(path, "utf8"));
+          manifest.version += "." + process.env.GITHUB_RUN_NUMBER;
+          writeFileSync(path, JSON.stringify(manifest, null, 2) + "\n");
+          JS
+      - name: Submit listed version to Mozilla
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.WEB_EXT_API_KEY }}
+          WEB_EXT_API_SECRET: ${{ secrets.WEB_EXT_API_SECRET }}
+        run: |
+          if [[ -z "$WEB_EXT_API_KEY" || -z "$WEB_EXT_API_SECRET" ]]; then
+            echo "::warning::Mozilla signing skipped. Configure both WEB_EXT_API_KEY and WEB_EXT_API_SECRET."
+            exit 0
+          fi
+          npx --yes web-ext@10.8.0 sign --channel=listed --source-dir=extension
