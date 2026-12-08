@@ -3,6 +3,7 @@ const Versand = (() => {
   const targets = {
     post: {
       label: "Warensendung",
+      shop: "https://shop.deutschepost.de/",
       url:
         "https://shop.deutschepost.de/internetmarke?productId=WS1000&receiverCountry=DEU&productCategory=DOCUMENT",
     },
@@ -165,7 +166,7 @@ const Versand = (() => {
         return "Diese Anschrift braucht im Portal einen eigenen Adresstyp.";
       }
     }
-    return "";
+    return kind === "post" ? postIssue(a) : "";
   }
   function postIssue(a) {
     for (const [key, label, max] of [
@@ -196,7 +197,7 @@ const Versand = (() => {
     if (![s.name, s.street, s.number, s.city].every(clean) || !/^\d{5}$/.test(s.zip)) {
       return "Bitte zuerst deine deutsche Absenderadresse in den Einstellungen speichern.";
     }
-    return "";
+    return kind === "post" ? postIssue(s) : "";
   }
   function csv(rows) {
     return rows.map((row) =>
@@ -228,12 +229,12 @@ const Versand = (() => {
   }
   function fileData(kind, orders, s) {
     if (kind === "post") {
-      const senderError = senderIssue(s, kind) || postIssue(s);
+      const senderError = senderIssue(s, kind);
       if (senderError) throw Error(senderError);
       if (!orders.length || orders.length > 999) throw Error("Der Postshop erlaubt 1 bis 999 Empfänger je Import.");
       const row = (a) => [a.name, a.extra, a.street, a.number, a.zip, a.city, "DEU", "HOUSE"];
       for (const a of orders) {
-        const error = issue(a, kind) || postIssue(a);
+        const error = issue(a, kind);
         if (error) throw Error("#" + a.id + " · " + error);
       }
       return encode1252(csv([postHeader, row(s), ...orders.map(row)]), "Postshop");

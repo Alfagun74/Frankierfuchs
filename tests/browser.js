@@ -162,8 +162,8 @@
       const job = {
         kind: mode,
         index: 0,
-        stage: "ready",
-        orders: [order],
+        stage: mode === "post" ? "postProduct" : "ready",
+        orders: mode === "post" ? [order, { ...order, id: "1235" }] : [order],
         s: { ...Versand.settings, ...sender },
         url: location.href,
       };
@@ -178,29 +178,57 @@
         },
       };
       if (mode === "post") {
-        const login = document.createElement("button");
-        login.id = "mainnav__item-login";
-        login.setAttribute("aria-label", "Anmelden");
-        login.innerHTML = '<svg><use href="sprite.svg#userLoggedOut"></use></svg>';
+        const account = document.createElement("button");
+        account.id = "mainnav__item-login";
+        account.setAttribute("aria-label", "Anmelden");
+        account.onclick = () => account.setAttribute("aria-expanded", "true");
+        const main = document.createElement("main");
+        const row = document.createElement("div");
+        row.setAttribute("role", "row");
+        row.setAttribute("aria-selected", "true");
+        row.textContent = "Maxibrief bis 1000 g";
+        const importLink = document.createElement("button");
+        importLink.textContent = "Datenimport";
+        const input = document.createElement("input");
+        input.type = "file";
+        const upload = document.createElement("button");
+        upload.textContent = "Meine CSV Datei hochladen";
+        upload.disabled = true;
         const cart = document.createElement("button");
         cart.textContent = "In den Warenkorb";
-        let cartClicks = 0;
-        cart.onclick = () => cartClicks++;
-        document.body.append(login, cart);
+        let uploadCount = 0, cartCount = 0;
+        cart.onclick = () => cartCount++;
+        importLink.onclick = () => {
+          history.replaceState(null, "", "?case=post&type=DataImport");
+          main.replaceChildren(input, upload, cart);
+        };
+        upload.onclick = async () => {
+          uploadCount++;
+          const bytes = await input.files[0].arrayBuffer();
+          const expected = new TextDecoder("windows-1252").decode(Versand.fileData("post", job.orders, job.s));
+          expect(new TextDecoder("windows-1252").decode(bytes) === expected, "Falsche CSV im Postshop");
+          const result = document.createElement("p");
+          result.textContent = "2 Adressen importiert";
+          main.append(result);
+        };
+        main.append(row, importLink, cart);
+        document.body.append(account, main);
         await script("carrier.js");
-        await until(() => document.querySelector("aside")?.shadowRoot, "Postshop-Hilfe fehlt");
-        const root = document.querySelector("aside").shadowRoot;
-        const [signIn, save, individual] = root.querySelectorAll("button");
-        expect(!signIn.hidden && save.hidden && individual.hidden, "CSV darf vor Anmeldung nicht angeboten werden");
-        login.setAttribute("aria-label", "Abmelden");
-        login.querySelector("use").setAttribute("href", "sprite.svg#userLoggedIn");
-        await until(() => signIn.hidden && !save.hidden, "CSV fehlt nach Anmeldung");
-        expect(save.textContent === "Internetmarke-Adress-CSV speichern", "Speicherbutton fehlt");
-        expect(root.textContent.includes("E-Porto Add-In") && root.textContent.includes("DHL-Pakete"), "Abgrenzung zum Paketimport fehlt");
-        login.setAttribute("aria-label", "Anmelden");
-        login.querySelector("use").setAttribute("href", "sprite.svg#userLoggedOut");
-        await until(() => !signIn.hidden && save.hidden, "Abmeldung wird nicht erkannt");
-        expect(cartClicks === 0 && job.stage === "ready", "Der Postshop darf nichts selbst in den Warenkorb legen");
+        await until(() => account.getAttribute("aria-expanded") === "true", "Login öffnet nicht");
+        expect(job.stage === "postProduct", "Produktauswahl wurde ohne Login geöffnet");
+        account.setAttribute("aria-label", "Mein Konto");
+        await wait(1100);
+        expect(!input.isConnected, "Import für das falsche Produkt geöffnet");
+        row.textContent = "Warensendung bis 1000 g";
+        await until(() => input.files.length === 1, "Postshop-CSV fehlt");
+        account.setAttribute("aria-label", "Anmelden");
+        upload.disabled = false;
+        await wait(1100);
+        expect(uploadCount === 0, "CSV ohne aktive Sitzung hochgeladen");
+        account.setAttribute("aria-label", "Mein Konto");
+        await until(() => job.stage === "done", "Postshop-Import hängt bei " + job.stage);
+        expect(uploadCount === 1 && cartCount === 0, "Upload muss genau einmal und ohne Warenkorb erfolgen");
+
       } else {
         const file = document.createElement("input");
         file.type = "file";
@@ -239,6 +267,11 @@
           b.disabled = true;
           if (mode === "gk") {
             b.after(document.createTextNode("Import erfolgreich"));
+            const next = document.createElement("button");
+            next.textContent = "Weiter";
+            next.id = "gk-continue";
+            next.style.cssText = "position:fixed;right:16px;bottom:16px";
+            document.body.append(next);
             return;
           }
           b.after(
@@ -255,11 +288,17 @@
             document.body.prepend(h);
           };
         };
-        await script("carrier.js");
-        await until(
-          () => job.stage === "done",
-          "Übertragung stockt bei " + job.stage,
-        );
+      }
+      if (mode !== "post") await script("carrier.js");
+      await until(
+        () => job.stage === "done",
+        "Übertragung stockt bei " + job.stage,
+      );
+      if (mode === "gk") {
+        expect(getComputedStyle(document.querySelector("aside")).position === "static", "GK-Leiste überlagert die Seite");
+        const next = document.getElementById("gk-continue");
+        const bounds = next.getBoundingClientRect();
+        expect(document.elementFromPoint(bounds.left + 4, bounds.top + 4) === next, "Weiter-Button im GK-Import verdeckt");
       }
     }
     result.textContent = "BESTANDEN";

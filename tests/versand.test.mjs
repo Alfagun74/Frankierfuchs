@@ -27,6 +27,7 @@ const receiver = {
 };
 function runtime() {
   let onMessage, onClose, tabId = 10;
+  const updates = [];
   const browser = {
     runtime: { onMessage: { addListener: (f) => onMessage = f } },
     browserAction: { onClicked: { addListener() {} } },
@@ -36,7 +37,7 @@ function runtime() {
     tabs: {
       onRemoved: { addListener: (f) => onClose = f },
       create: async () => ({ id: ++tabId }),
-      update: async () => {},
+      update: async (id, properties) => updates.push({ id, ...properties }),
     },
   };
   const ctx = vm.createContext({
@@ -51,6 +52,7 @@ function runtime() {
     core: vm.runInContext("Versand", ctx),
     message: (m, s) => onMessage(m, s),
     close: (id) => onClose(id),
+    updates,
   };
 }
 const { core } = runtime();
@@ -203,11 +205,16 @@ test("Postshop-CSV: Absender zuerst, DEU/HOUSE, führende Null und Windows-1252"
   assert.match(to2, /^Erika Weiß;.*;DEU;HOUSE$/);
   assert.equal(last, "");
   assert.ok(bytes.includes(0xF6) && bytes.includes(0xFC));
-  const move = { type: "advance", from: "ready", to: "postSent", index: 0 };
-  assert.equal(await r.message(move, tab), false);
-  assert.equal(await r.message({ type: "enablePostIndividual" }, tab), true);
-  assert.equal((await r.message({ type: "job" }, tab)).postIndividual, true);
-  assert.equal(await r.message(move, tab), true);
+  assert.equal(r.updates[0].url, core.targets.post.shop);
+  assert.equal(j.stage, "postLogin");
+  const move = (from, to) => r.message({ type: "advance", from, to, index: 0 }, tab);
+  assert.equal(await move("postLogin", "uploaded"), false);
+  assert.equal(await move("postLogin", "postProduct"), true);
+  assert.equal(await move("postProduct", "postImport"), true);
+  assert.equal(await move("postImport", "uploaded"), true);
+  assert.equal(await move("postImport", "uploaded"), false);
+  assert.equal(await move("uploaded", "cartSent"), false);
+  assert.equal(await move("uploaded", "done"), true);
 });
 test("Postshop-CSV meldet unzulässige Adressen statt Daten zu verändern", () => {
   for (const [changes, error] of [
