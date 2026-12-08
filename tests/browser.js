@@ -46,7 +46,7 @@
     if (!mode) {
       for (const sub of ["etsy", "post", "dhl", "gk"]) {
         const f = document.createElement("iframe");
-        f.src = "?case=" + sub + (sub === "post" ? "&type=LetterAddress" : "");
+        f.src = "?case=" + sub;
         document.body.append(f);
         await until(
           () => f.contentDocument?.querySelector("#result")?.dataset.end,
@@ -82,7 +82,7 @@
         const b = row.querySelector("button");
         b.onclick = () => {
           b.setAttribute("aria-expanded", "true");
-          row.querySelector("[hidden][id]").hidden = false;
+          document.getElementById(b.getAttribute("aria-controls")).hidden = false;
         };
         const ship = document.createElement("button");
         ship.textContent = "Als verschickt markieren";
@@ -99,7 +99,20 @@
           },
         },
       };
+      const secondToggle = document.querySelectorAll("button[aria-expanded]")[1];
+      const secondHandler = secondToggle.onclick;
+      let firstAttempt = false;
+      secondToggle.onclick = () => { firstAttempt = true; };
       await script("etsy.js");
+      await wait(850);
+      expect(!document.querySelector("[data-alkan-versand]"), "PortoPilot ist außerhalb der Bestellungen aktiv");
+      expect(!firstAttempt, "PortoPilot hat außerhalb der Bestellungen geklickt");
+      history.replaceState(null, "", "/your/shops/me/dashboard");
+      history.pushState(null, "", "/your/orders/sold/all");
+      await until(() => firstAttempt, "PortoPilot startet nicht nach SPA-Wechsel");
+      // Simulate hydration adding Etsy's handler without a DOM mutation.
+      secondToggle.onclick = secondHandler;
+      await until(() => secondToggle.getAttribute("aria-expanded") === "true", "Adressschalter wird nach Hydrierung nicht erneut versucht");
       await until(
         () => document.querySelectorAll("[data-alkan-versand=row]").length === 2,
         "Adressleisten fehlen",
@@ -153,17 +166,23 @@
       completed.href = "/your/orders/sold/completed";
       completed.setAttribute("aria-current", "page");
       document.body.append(completed);
+      history.pushState(null, "", completed.pathname);
       await until(() => !document.querySelector("[data-alkan-versand=toolbar],[data-alkan-versand=row]"), "Versandknöpfe unter Abgeschlossen");
       expect(rows[1].querySelector("[data-alkan-versand=email]"), "E-Mail unter Abgeschlossen fehlt");
       completed.remove();
+      history.back();
       await until(() => document.querySelectorAll("[data-alkan-versand=row]").length === 1, "Versandknöpfe unter Alle fehlen");
       expect(document.querySelectorAll("[data-alkan-versand=row]").length === 1, "Falsche Versandknöpfe unter Alle");
+      history.pushState(null, "", "/your/shops/me/dashboard");
+      await until(() => !document.querySelector("[data-alkan-versand]"), "PortoPilot bleibt außerhalb der Bestellungen sichtbar");
+      history.pushState(null, "", "/de/your/orders/sold/new");
+      await until(() => document.querySelectorAll("[data-alkan-versand=row]").length === 2, "PortoPilot fehlt nach Rückkehr über die lokalisierte URL");
     } else {
       const job = {
         kind: mode,
         index: 0,
-        stage: "ready",
-        orders: [order],
+        stage: mode === "post" ? "postProduct" : "ready",
+        orders: mode === "post" ? [order, { ...order, id: "1235" }] : [order],
         s: { ...Versand.settings, ...sender },
         url: location.href,
       };
@@ -178,40 +197,70 @@
         },
       };
       if (mode === "post") {
-        for (const role of ["receiver", "sender"]) {
-          for (
-            const name of [
-              "name2",
-              "name3",
-              "street",
-              "streetNumber",
-              "plz",
-              "city",
-            ]
-          ) {
-            const i = document.createElement("input");
-            i.name = "letter-" + role + "-" + name;
-            document.body.append(i);
-          }
-        }
-        const b = document.createElement("button");
-        b.textContent = "In den Warenkorb";
-        document.body.append(b);
-        b.onclick = () => {
-          expect(
-            document.querySelector('[name="letter-receiver-plz"]').value ===
-              "07743",
-            "Falsche Empfänger-PLZ",
-          );
-          expect(
-            document.querySelector('[name="letter-sender-name2"]').value ===
-              "Musterhaus",
-            "Falscher Absender",
-          );
-          b.after(
-            document.createTextNode("Erfolgreich in den Warenkorb gelegt"),
-          );
+        const account = document.createElement("button");
+        account.id = "mainnav__item-login";
+        account.setAttribute("aria-label", "Anmelden");
+        account.onclick = () => account.setAttribute("aria-expanded", "true");
+        const main = document.createElement("main");
+        const product = document.createElement("h2");
+        product.textContent = "Internetmarke Maxibrief bis 1000 g";
+        const address = document.createElement("button");
+        address.textContent = "Absender und Empfänger hinzufügen";
+        const tab = document.createElement("button");
+        tab.id = "tab-csv";
+        tab.setAttribute("role", "tab");
+        tab.setAttribute("aria-selected", "false");
+        tab.textContent = "CSV Import";
+        const pane = document.createElement("div");
+        pane.id = "tabpane-csv";
+        const input = document.createElement("input");
+        input.type = "file";
+        input.id = "csv-upload";
+        const upload = document.createElement("input");
+        upload.type = "submit";
+        upload.value = "Datei hochladen";
+        upload.disabled = true;
+        const cart = document.createElement("button");
+        cart.textContent = "In den Warenkorb";
+        let uploadCount = 0, cartCount = 0;
+        cart.onclick = () => cartCount++;
+        address.onclick = () => main.append(tab);
+        tab.onclick = () => {
+          tab.setAttribute("aria-selected", "true");
+          main.append(pane);
         };
+        pane.append(input, upload);
+        upload.onclick = async () => {
+          uploadCount++;
+          const bytes = await input.files[0].arrayBuffer();
+          const expected = new TextDecoder("windows-1252").decode(Versand.fileData("post", job.orders, job.s));
+          expect(new TextDecoder("windows-1252").decode(bytes) === expected, "Falsche CSV im Postshop");
+          pane.insertAdjacentHTML("beforeend",
+            '<table><tbody><tr><td><input type="checkbox"></td></tr></tbody></table>' +
+            '<table><tbody><tr><td><input type="checkbox"></td></tr>' +
+            '<tr><td><input type="checkbox"></td></tr></tbody></table>');
+        };
+        main.append(product, address, cart);
+        document.body.append(account, main);
+        await script("carrier.js");
+        await until(() => account.getAttribute("aria-expanded") === "true", "Login öffnet nicht");
+        expect(job.stage === "postProduct", "Produktauswahl wurde ohne Login geöffnet");
+        account.id = "mainnav__item-account";
+        account.setAttribute("aria-label", "Mein Konto");
+        await wait(1100);
+        expect(!tab.isConnected, "Import für das falsche Produkt geöffnet");
+        product.textContent = "2,70 € Internetmarke Warensendung bis 1.000 g";
+        await until(() => job.stage === "postImport", "CSV-Adressdialog fehlt");
+        account.id = "mainnav__item-login";
+        account.setAttribute("aria-label", "Anmelden");
+        upload.disabled = false;
+        await wait(1100);
+        expect(uploadCount === 0, "CSV ohne aktive Sitzung hochgeladen");
+        account.id = "mainnav__item-account";
+        account.setAttribute("aria-label", "Mein Konto");
+        await until(() => job.stage === "done", "Postshop-Import hängt bei " + job.stage);
+        expect(uploadCount === 1 && cartCount === 0, "Upload muss genau einmal und ohne Warenkorb erfolgen");
+
       } else {
         const file = document.createElement("input");
         file.type = "file";
@@ -250,6 +299,11 @@
           b.disabled = true;
           if (mode === "gk") {
             b.after(document.createTextNode("Import erfolgreich"));
+            const next = document.createElement("button");
+            next.textContent = "Weiter";
+            next.id = "gk-continue";
+            next.style.cssText = "position:fixed;right:16px;bottom:16px";
+            document.body.append(next);
             return;
           }
           b.after(
@@ -267,11 +321,17 @@
           };
         };
       }
-      await script("carrier.js");
+      if (mode !== "post") await script("carrier.js");
       await until(
         () => job.stage === "done",
         "Übertragung stockt bei " + job.stage,
       );
+      if (mode === "gk") {
+        expect(getComputedStyle(document.querySelector("aside")).position === "static", "GK-Leiste überlagert die Seite");
+        const next = document.getElementById("gk-continue");
+        const bounds = next.getBoundingClientRect();
+        expect(document.elementFromPoint(bounds.left + 4, bounds.top + 4) === next, "Weiter-Button im GK-Import verdeckt");
+      }
     }
     result.textContent = "BESTANDEN";
     result.dataset.end = "pass";

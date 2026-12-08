@@ -5,8 +5,11 @@
   if (!job || job.stage === "done") return;
   if (job.kind === "gk" && location.pathname === "/content/vls/vc/ShipmentImport") return;
   const title = Versand.targets[job.kind].label;
+  const inline = job.kind === "gk";
   const box = document.createElement("aside"), root = box.attachShadow({ mode: "open" });
-  box.style.cssText = "position:fixed;right:12px;bottom:12px;z-index:2147483646";
+  box.style.cssText = inline
+    ? "display:block;position:static;margin:12px"
+    : "position:fixed;right:12px;bottom:12px;z-index:2147483646";
   const css = document.createElement("style");
   css.textContent =
     "section{background:#fff;color:#211e18;box-shadow:0 2px 18px #0003;border:1px solid #aaa;border-radius:10px;padding:12px 14px;max-width:330px;font:14px/1.4 system-ui}p{margin:4px 0}button{margin:4px 6px 0 0;padding:4px 8px;cursor:pointer}" +
@@ -23,8 +26,10 @@
     status = document.createElement("p"),
     actions = document.createElement("div");
   head.className = "head";
+  if (inline) head.style.cursor = "default";
   actions.className = "actions";
   grip.className = "grip";
+  grip.hidden = inline;
   grip.textContent = "⠿";
   grip.setAttribute("aria-hidden", "true");
   heading.textContent = "Frankierfuchs · " + title;
@@ -36,7 +41,8 @@
   head.append(grip, heading, collapse);
   panel.append(head, status, actions);
   root.append(css, panel);
-  document.body.append(box);
+  if (inline) document.body.prepend(box);
+  else document.body.append(box);
   let dragged = false;
   function toggle() {
     const collapsed = panel.classList.toggle("collapsed");
@@ -70,7 +76,7 @@
     savePosition();
   });
   head.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || e.target === collapse) return;
+    if (inline || e.button !== 0 || e.target === collapse) return;
     const rect = box.getBoundingClientRect(), offsetX = e.clientX - rect.left, offsetY = e.clientY - rect.top;
     let moved = false;
     box.style.right = box.style.bottom = "auto";
@@ -101,7 +107,7 @@
   try {
     const saved = JSON.parse(localStorage.getItem("frankierfuchs.panel") || "null");
     if (saved?.collapsed) toggle();
-    if (saved?.dragged && Number.isFinite(saved.left) && Number.isFinite(saved.top)) {
+    if (!inline && saved?.dragged && Number.isFinite(saved.left) && Number.isFinite(saved.top)) {
       dragged = true;
       box.style.right = box.style.bottom = "auto";
       box.style.left = saved.left + "px";
@@ -109,15 +115,14 @@
       keepVisible();
     }
   } catch {}
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const normalize = (s) => (s || "").trim().replace(/\s+/g, " ");
   const visible = (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
-  const elements = () =>
-    [...document.querySelectorAll("button,a,[role=button],input[type=submit]")].filter((e) =>
+  const elements = (scope) =>
+    [...scope.querySelectorAll("button,a,[role=button],input[type=submit]")].filter((e) =>
       visible(e) && !e.disabled && e.getAttribute("aria-disabled") !== "true"
     );
-  const control = (rx) =>
-    elements().find((e) => rx.test(normalize(e.innerText || e.value || e.getAttribute("aria-label"))));
+  const control = (rx, scope = document) =>
+    elements(scope).find((e) => rx.test(normalize(e.innerText || e.value || e.getAttribute("aria-label"))));
   function button(label, fn) {
     const b = document.createElement("button");
     b.type = "button";
@@ -140,110 +145,104 @@
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 12000);
   }
-  if (job.kind !== "post") button("CSV speichern", download);
+  button("CSV speichern", download);
   async function advance(to) {
     const ok = await api("advance", { from: job.stage, to, index: job.index });
     if (!ok) throw Error("Der Auftrag hat sich geändert. Seite neu laden.");
     job = await api("job");
   }
-  function fill(input, value) {
-    input.focus({ preventScroll: true });
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value);
-    input.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
-    input.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
-    input.blur();
-  }
-  let timer, locked = false, stopped = false, manual, formOpened = false, attempts = 0;
+  let timer, locked = false, stopped = false, attempts = 0;
   const pageText = () => document.body.innerText.replace(panel.innerText, "");
-  async function finishPost() {
-    if (job.index + 1 < job.orders.length) {
-      await advance("ready");
-      location.assign(job.url);
-    } else {
-      await advance("done");
-      say(job.orders.length + " Warensendung(en) im Warenkorb. Bitte prüfen.");
-      stopped = true;
-      manual?.remove();
+  function postSession() {
+    const accountMenu = document.getElementById("mainnav__item-account");
+    if (accountMenu && visible(accountMenu)) return { signedIn: true };
+    const account = document.getElementById("mainnav__item-login");
+    const label = normalize(account?.getAttribute("aria-label") || account?.title);
+    const icon = account?.querySelector("use");
+    const mode = icon?.getAttribute("href") || icon?.getAttribute("xlink:href") || "";
+    if (/^Anmelden$/i.test(label) || /#userLoggedOut$/i.test(mode)) {
+      return { login: account };
     }
+    const signedIn = /^(?:Mein Konto\b|Abmelden$)/i.test(label) || /#userLoggedIn$/i.test(mode) ||
+      !!control(/^Abmelden$/i);
+    return { signedIn };
   }
+
   async function post() {
-    if (job.stage === "postSent") {
-      if (
-        /(?:wurde(?:n)? (?:dem |zum |in den )?Warenkorb (?:hinzugefügt|gelegt)|erfolgreich (?:in den Warenkorb gelegt|zum Warenkorb hinzugefügt))/i
-          .test(pageText()) ||
-        /[?&]type=ShoppingCart(?:&|$)|\/(?:warenkorb|cart)(?:\/|$)/i.test(location.href)
-      ) {
-        await finishPost();
+    const session = postSession();
+    if (!session.signedIn) {
+      say(session.login
+        ? "Bitte im Post-Shop anmelden. Frankierfuchs wartet auf die Anmeldung."
+        : "Warte auf die Bestätigung der Anmeldung im Post-Shop.");
+      if (session.login?.getAttribute("aria-expanded") !== "true") clickOnce(session.login);
+      return;
+    }
+    if (job.stage === "postLogin") {
+      await advance("postProduct");
+      location.assign(job.url);
+      return;
+    }
+    const pane = document.getElementById("tabpane-csv");
+    if (job.stage === "uploaded") {
+      if (!pane || !visible(pane)) {
+        say("CSV an den Post-Shop übergeben. Bitte die Importmeldung im Shop prüfen.");
         return;
       }
-      say(
-        "Warenkorb für #" + job.orders[job.index].id +
-          " prüfen. Nach einer Fehlermeldung die Eingabe im Portal korrigieren.",
+      const error = [...pane.querySelectorAll('[role=alert], .error, .error-message')]
+        .find((element) => visible(element) && normalize(element.innerText));
+      if (error) {
+        say("Der Post-Shop meldet: " + normalize(error.innerText));
+        stopped = true;
+        return;
+      }
+      const [sender, recipients] = pane.querySelectorAll("table");
+      const count = recipients?.querySelectorAll('tbody tr input[type="checkbox"]').length ?? 0;
+      if (sender?.querySelector('tbody tr input[type="checkbox"]') && count === job.orders.length) {
+        await advance("done");
+        say("Importvorschau im Post-Shop prüfen.");
+        stopped = true;
+      } else if (count > 0) {
+        say("Bitte Absender und Anzahl der Empfänger in der Importvorschau prüfen.");
+      } else {
+        say("CSV an den Post-Shop übergeben. Warte auf die Importmeldung.");
+      }
+      return;
+    }
+    if (job.stage === "postProduct") {
+      const product = [...document.querySelectorAll("h2")].some((heading) =>
+        visible(heading) && /Internetmarke Warensendung bis 1[.\s]?000 g\b/i.test(normalize(heading.textContent))
       );
-      if (!manual) {
-        button("Position im Warenkorb bestätigt", () => runManual(finishPost));
-        manual = actions.lastChild;
+      if (!product) {
+        say("Warte auf die Internetmarke „Warensendung bis 1.000 g“ im Post-Shop.");
+        return;
+      }
+      const tab = document.getElementById("tab-csv");
+      if (!tab || !visible(tab)) {
+        clickOnce(control(/^Absender und Empfänger hinzufügen$/i));
+        say("Warte auf den Adressdialog der Warensendung.");
+      } else if (tab.getAttribute("aria-selected") !== "true" || !pane || !visible(pane)) {
+        clickOnce(tab);
+        say("Warte auf die CSV-Adressauswahl.");
+      } else {
+        await advance("postImport");
       }
       return;
     }
-    if (job.stage !== "ready") return;
-    const first = document.querySelector('input[name="letter-receiver-name2"]');
-    if (!first) {
-      const address = control(/^Adresseingabe$/i);
-      const selected = document.querySelector("[role=row][aria-selected=true],tr[aria-selected=true]");
-      if (!formOpened && address && selected && /Warensendung bis 1[.\s]?000 g/i.test(selected.textContent)) {
-        formOpened = true;
-        address.click();
-      } else say("Warte auf die Warensendung bis 1.000 g und die Adresseingabe.");
+    if (job.stage !== "postImport" || !pane || !visible(pane)) {
+      say("Bitte den CSV-Import im Adressdialog öffnen.");
       return;
     }
-    if (!/[?&]type=LetterAddress\b/.test(location.search)) return;
-    const o = job.orders[job.index], pairs = [];
-    for (const [role, a] of [["receiver", o], ["sender", job.s]]) {
-      for (
-        const [suffix, field] of Object.entries({
-          name2: "name",
-          name3: "extra",
-          street: "street",
-          streetNumber: "number",
-          plz: "zip",
-          city: "city",
-        })
-      ) {
-        const selector = 'input[name="letter-' + role + "-" + suffix + '"]';
-        const input = document.querySelector(selector);
-        if (!input) throw Error("Postformular geändert. Feld fehlt: " + suffix);
-        if (input.maxLength >= 0 && a[field].length > input.maxLength) {
-          throw Error("Eingabe zu lang: " + field + ". Bitte im Postformular prüfen.");
-        }
-        pairs.push([selector, a[field]]);
-      }
-    }
-    for (const [sel, value] of pairs) {
-      const input = document.querySelector(sel);
-      if (input.value !== value) {
-        fill(input, value);
-        await wait(55);
-      }
-    }
-    await wait(400);
-    if (!pairs.every(([sel, value]) => document.querySelector(sel)?.value === value)) {
-      throw Error("Die Post hat Adressfelder geändert. Bitte im Formular prüfen.");
-    }
-    if (
-      pairs.some(([sel]) => {
-        const e = document.querySelector(sel);
-        return e.getAttribute("aria-invalid") === "true" || !e.validity.valid;
-      })
-    ) throw Error("Die Post meldet einen Adressfehler. Bitte die markierten Felder prüfen.");
-    const cart = control(/^In den Warenkorb$/i);
-    if (!cart) {
-      say("Druckformat und Pflichtfelder im Postformular prüfen.");
+    const input = pane.querySelector('input#csv-upload[type="file"]');
+    const upload = control(/^Datei hochladen$/i, pane);
+    if (!input || !upload) {
+      say("Warte auf das Dateifeld und die Upload-Schaltfläche im Adressdialog.");
       return;
     }
-    await advance("postSent");
-    cart.click();
+    attach(input);
+    await advance("uploaded");
+    upload.click();
   }
+
   function selectTemplate() {
     const selects = [...document.querySelectorAll("select")].filter((e) => visible(e));
     for (const s of selects) {
@@ -381,17 +380,6 @@
       action.click();
     }
   }
-  async function runManual(fn) {
-    if (locked) return;
-    locked = true;
-    try {
-      await fn();
-    } catch (e) {
-      say(e.message);
-    } finally {
-      locked = false;
-    }
-  }
   async function tick() {
     if (locked || stopped) return;
     locked = true;
@@ -406,6 +394,14 @@
       if (!stopped && ++attempts < 1800) timer = setTimeout(tick, 1000);
     }
   }
-  addEventListener("pagehide", () => clearTimeout(timer), { once: true });
+  addEventListener("pagehide", () => clearTimeout(timer));
+  addEventListener("pageshow", async (event) => {
+    if (!event.persisted || job.kind !== "post") return;
+    job = await api("job");
+    if (!job || job.stage === "done") return;
+    stopped = false;
+    attempts = 0;
+    tick();
+  });
   tick();
 })();

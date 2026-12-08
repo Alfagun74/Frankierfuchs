@@ -7,8 +7,9 @@
   const owner = crypto.randomUUID();
   const ownerAttribute = "data-alkan-versand-owner";
   document.documentElement.setAttribute(ownerAttribute, owner);
-  document.querySelectorAll(toolbarSelector + "," + rowActionsSelector).forEach((node) => node.remove());
-  let timer, toolbar, busy = false;
+  const ordersRoute = /^\/(?:[^/]+\/)?your\/orders\/sold(?:\/|$)/;
+  let timer, routeTimer, toolbar, active = false, previousPath, busy = false;
+  let toggleAttempts = new WeakMap();
   const labels = {
     name: "Empfänger",
     extra: "Adresszusatz",
@@ -175,7 +176,7 @@
     d.showModal();
   }
   async function launch(kind, rows, edit) {
-    if (busy) return;
+    if (busy || !ordersRoute.test(location.pathname)) return;
     busy = true;
     try {
       if (!rows.length) {
@@ -248,10 +249,8 @@
     });
   }
   function scan() {
-    if (document.documentElement.getAttribute(ownerAttribute) !== owner) {
-      observer.disconnect();
-      return;
-    }
+    checkRoute();
+    if (!active) return;
     const rows = [...document.querySelectorAll(rowSelector)].filter(orderId);
     const openRows = rows.filter(canShip);
     const openOrders = new Set(openRows);
@@ -261,7 +260,17 @@
         ...row.querySelectorAll("button[aria-controls][aria-expanded]"),
       ].find((b) => /^(Versand an|Ship to|Shipping address)$/i.test(b.textContent.trim()));
       if (!toggle) continue;
-      if (toggle.getAttribute("aria-expanded") === "false") toggle.click();
+      if (toggle.getAttribute("aria-expanded") === "false") {
+        // Etsy may render this before installing the click handler.
+        const now = performance.now();
+        const previous = toggleAttempts.get(toggle);
+        if (!previous || (previous.count < 4 && now - previous.time >= 500)) {
+          toggleAttempts.set(toggle, { count: (previous?.count || 0) + 1, time: now });
+          toggle.click();
+        }
+      } else {
+        toggleAttempts.delete(toggle);
+      }
       const address = document.getElementById(
         toggle.getAttribute("aria-controls"),
       )?.querySelector(
@@ -303,19 +312,74 @@
     if (section.previousElementSibling !== toolbar) section.before(toolbar);
   }
   function scheduleScan() {
-    clearTimeout(timer);
-    timer = setTimeout(scan, 80);
+    if (!timer) {
+      // Throttle instead of restarting the timeout on every Etsy mutation.
+      timer = setTimeout(() => {
+        timer = undefined;
+        scan();
+      }, 80);
+    }
   }
   const observer = new MutationObserver(scheduleScan);
-  observer.observe(document.body, {
-    childList: true,
-    subtree: true,
-    attributes: true,
-    attributeFilter: ["aria-expanded", "href", "disabled", "aria-disabled", "aria-label", "aria-current", "checked", "aria-checked"],
-  });
-  // Native input events cross the shadow boundary of Etsy's checkbox component.
-  document.addEventListener("input", scheduleScan, true);
-  document.addEventListener("change", scheduleScan, true);
-  addEventListener("popstate", scan);
-  scan();
+  function deactivate() {
+    active = false;
+    observer.disconnect();
+    clearTimeout(timer);
+    timer = undefined;
+    document.querySelectorAll("[" + ui + "]").forEach((node) => node.remove());
+    toolbar = undefined;
+    toggleAttempts = new WeakMap();
+  }
+  function checkRoute() {
+    if (document.documentElement.getAttribute(ownerAttribute) !== owner) {
+      // A newer injection now owns the UI; do not remove its elements.
+      active = false;
+      observer.disconnect();
+      clearTimeout(timer);
+      clearInterval(routeTimer);
+      document.removeEventListener("input", onInput, true);
+      document.removeEventListener("change", onInput, true);
+      removeEventListener("popstate", checkRoute);
+      removeEventListener("pageshow", checkRoute);
+      return;
+    }
+    const path = location.pathname;
+    if (path === previousPath) return;
+    previousPath = path;
+    if (!ordersRoute.test(path)) {
+      if (active) deactivate();
+      return;
+    }
+    if (!active) {
+      // Clear any DOM left by a previous version before binding handlers.
+      deactivate();
+      active = true;
+      observer.observe(document.documentElement, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: ["aria-expanded", "aria-controls", "href", "disabled",
+          "aria-disabled", "aria-label", "aria-current", "checked", "aria-checked",
+          "class", "role", "title", "label"],
+      });
+    }
+    scheduleScan();
+  }
+  function onInput() {
+    if (active) scheduleScan();
+  }
+  // Input events from Etsy's checkbox cross its shadow boundary.
+  document.addEventListener("input", onInput, true);
+  document.addEventListener("change", onInput, true);
+  addEventListener("popstate", checkRoute);
+  addEventListener("pageshow", checkRoute);
+  // Firefox content scripts do not observe pushState from the page directly.
+  // Read only the URL off the orders route. On orders, also catch hydration
+  // or checkbox property changes that do not produce a DOM mutation.
+  routeTimer = setInterval(() => {
+    checkRoute();
+    if (active) scheduleScan();
+  }, 750);
+  checkRoute();
 })();

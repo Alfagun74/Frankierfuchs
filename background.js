@@ -54,13 +54,14 @@ async function start(msg, sender) {
     return o;
   });
   const url = kind === "gk" ? validGK(s.gkUrl) : Versand.targets[kind].url;
-  if (kind !== "post") Versand.fileData(kind, orders, s);
+  Versand.fileData(kind, orders, s);
   for (const o of orders) reserved.add(key(kind, o.id));
   let tab;
   try {
     tab = await browser.tabs.create({ url: "about:blank", active: true });
-    jobs.set(tab.id, { kind, orders, s, url, index: 0, stage: "ready" });
-    await browser.tabs.update(tab.id, { url });
+    const stage = kind === "post" ? "postLogin" : "ready";
+    jobs.set(tab.id, { kind, orders, s, url, index: 0, stage });
+    await browser.tabs.update(tab.id, { url: kind === "post" ? Versand.targets.post.shop : url });
   } catch (e) {
     if (tab) jobs.delete(tab.id);
     for (const o of orders) reserved.delete(key(kind, o.id));
@@ -89,15 +90,18 @@ browser.runtime.onMessage.addListener((msg, sender) => {
     if (job.index !== msg.index || job.stage !== msg.from) {
       return Promise.resolve(false);
     }
-    const next = {
-      ready: ["attached", "postSent"],
+    const next = job.kind === "post" ? {
+      postLogin: ["postProduct"],
+      postProduct: ["postImport"],
+      postImport: ["uploaded"],
+      uploaded: ["done"],
+    } : {
+      ready: ["attached"],
       attached: ["uploaded"],
       uploaded: ["cartSent", "done"],
-      postSent: ["ready", "done"],
       cartSent: ["done"],
     };
     if (!next[job.stage]?.includes(msg.to)) return Promise.resolve(false);
-    if (job.stage === "postSent" && msg.to === "ready") job.index++;
     job.stage = msg.to;
     return Promise.resolve(true);
   }

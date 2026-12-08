@@ -27,6 +27,7 @@ const receiver = {
 };
 function runtime() {
   let onMessage, onClose, tabId = 10;
+  const updates = [];
   const browser = {
     runtime: { onMessage: { addListener: (f) => onMessage = f } },
     browserAction: { onClicked: { addListener() {} } },
@@ -36,7 +37,7 @@ function runtime() {
     tabs: {
       onRemoved: { addListener: (f) => onClose = f },
       create: async () => ({ id: ++tabId }),
-      update: async () => {},
+      update: async (id, properties) => updates.push({ id, ...properties }),
     },
   };
   const ctx = vm.createContext({
@@ -51,6 +52,7 @@ function runtime() {
     core: vm.runInContext("Versand", ctx),
     message: (m, s) => onMessage(m, s),
     close: (id) => onClose(id),
+    updates,
   };
 }
 const { core } = runtime();
@@ -185,27 +187,42 @@ test("Ein Auftrag je Bestellung, keine fremden Tabs, kein doppeltes Absenden", a
   assert.equal(await r.message({ type: "job" }, tab), null);
   assert.equal(await r.message(request, etsy), true);
 });
-test("Post-Mehrfachauswahl behält richtige Reihenfolge bei", async () => {
-  const r = runtime(),
-    etsy = {
-      url: "https://www.etsy.com/your/orders/sold",
-      tab: { id: 2 },
-      frameId: 0,
-    };
-  await r.message({
-    type: "start",
-    kind: "post",
-    orders: [receiver, { ...receiver, id: "10002" }],
-  }, etsy);
+test("Postshop-CSV: Absender zuerst, DEU/HOUSE, führende Null und Windows-1252", async () => {
+  const r = runtime();
+  const etsy = { url: "https://www.etsy.com/your/orders/sold", tab: { id: 2 }, frameId: 0 };
+  const orders = [
+    { ...receiver, name: "Jörg Müller", extra: "c/o Muster", zip: "01234" },
+    { ...receiver, id: "10002", name: "Erika Weiß" },
+  ];
+  assert.equal(await r.message({type: "start", kind: "post", orders}, etsy), true);
   const tab = { url: core.targets.post.url, tab: { id: 11 }, frameId: 0 };
-  await r.message(
-    { type: "advance", from: "ready", to: "postSent", index: 0 },
-    tab,
-  );
-  await r.message(
-    { type: "advance", from: "postSent", to: "ready", index: 0 },
-    tab,
-  );
   const j = await r.message({ type: "job" }, tab);
-  assert.equal(j.orders[j.index].id, "10002");
+  const bytes = core.fileData(j.kind, j.orders, j.s);
+  const [header, from, to1, to2, last] = new TextDecoder("windows-1252").decode(bytes).split("\r\n");
+  assert.equal(header, "NAME;ZUSATZ;STRASSE;NUMMER;PLZ;STADT;LAND;ADRESS_TYP");
+  assert.equal(from, [sender.name, sender.extra ?? "", sender.street, sender.number, sender.zip, sender.city, "DEU", "HOUSE"].join(";"));
+  assert.match(to1, /^Jörg Müller;c\/o Muster;.*;01234;.*;DEU;HOUSE$/);
+  assert.match(to2, /^Erika Weiß;.*;DEU;HOUSE$/);
+  assert.equal(last, "");
+  assert.ok(bytes.includes(0xF6) && bytes.includes(0xFC));
+  assert.equal(r.updates[0].url, core.targets.post.shop);
+  assert.equal(j.stage, "postLogin");
+  const move = (from, to) => r.message({ type: "advance", from, to, index: 0 }, tab);
+  assert.equal(await move("postLogin", "uploaded"), false);
+  assert.equal(await move("postLogin", "postProduct"), true);
+  assert.equal(await move("postProduct", "postImport"), true);
+  assert.equal(await move("postImport", "uploaded"), true);
+  assert.equal(await move("postImport", "uploaded"), false);
+  assert.equal(await move("uploaded", "cartSent"), false);
+  assert.equal(await move("uploaded", "done"), true);
+});
+test("Postshop-CSV meldet unzulässige Adressen statt Daten zu verändern", () => {
+  for (const [changes, error] of [
+    [{name: "Test 🙂"}, /Postshop-CSV/],
+    [{extra: "Haus\nHof"}, /Zeilenumbruch/],
+    [{street: "A".repeat(36)}, /Straße.*zu lang/],
+    [{country: "FR"}, /Deutschland/],
+  ]) {
+    assert.throws(() => core.fileData("post", [{ ...receiver, ...changes }], sender), error);
+  }
 });
