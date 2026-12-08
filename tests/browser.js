@@ -82,7 +82,7 @@
         const b = row.querySelector("button");
         b.onclick = () => {
           b.setAttribute("aria-expanded", "true");
-          row.querySelector("[hidden][id]").hidden = false;
+          document.getElementById(b.getAttribute("aria-controls")).hidden = false;
         };
         const ship = document.createElement("button");
         ship.textContent = "Als verschickt markieren";
