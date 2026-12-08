@@ -50,7 +50,7 @@
     const url = URL.createObjectURL(new Blob([bytes], { type: "text/csv" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = "PortoPilot-GK-Beispiel.csv";
+    a.download = "Frankierfuchs-GK-Beispiel.csv";
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   };

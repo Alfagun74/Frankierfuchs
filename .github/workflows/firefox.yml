@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main' && github.repository == 'Alfagun74/PortoPilot'
+    if: github.ref == 'refs/heads/main' && github.repository == 'Alfagun74/Frankierfuchs'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6

@@ -1,4 +1,6 @@
-# PortoPilot für Etsy
+<p align="center"><img src="docs/frankierfuchs-logo.png" alt="Frankierfuchs" width="240"></p>
+
+# Frankierfuchs für Etsy
 
 Firefox-Erweiterung für die Bestellübersicht im Etsy-Shop-Manager. Sie klappt „Versand an“ auf, zeigt die Käufer-E-Mail direkt neben der Lieferanschrift und übernimmt einzelne oder ausgewählte Bestellungen ins Versandportal.
 
@@ -14,11 +16,12 @@ Eine temporäre Installation endet beim Neustart von Firefox. Für eine dauerhaf
 
 - Klicke in der Bestellkarte auf die gewünschte Versandart. Für mehrere Bestellungen nutze die Etsy-Häkchen und die Leiste **Ausgewählte Bestellungen**.
 - Mit Umschalt-Klick öffnest du die Adressprüfung. Dort siehst du das Etsy-Original und kannst die Übernahme für diese Sendung korrigieren.
-- **Warensendung** verwendet die nationale Internetmarke bis 1.000 g. PortoPilot befüllt Empfänger und Absender im Post-Shop und legt die Marken einzeln in denselben Warenkorb. Bleibt die Bestätigung des Shops unklar, prüfe die Position im Warenkorb, bevor du die nächste freigibst.
+- **Warensendung** verwendet die nationale Internetmarke bis 1.000 g. Frankierfuchs befüllt Empfänger und Absender im Post-Shop und legt die Marken einzeln in denselben Warenkorb. Bleibt die Bestätigung des Shops unklar, prüfe die Position im Warenkorb, bevor du die nächste freigibst.
 - **Päckchen S** übergibt bis zu 100 deutsche Hausanschriften als Sammelimport an die DHL-Onlinefrankierung. Der Produktcode ist `PAECKS.DEU`.
-- **Warenpost International** öffnet das Geschäftskundenportal und verwendet dessen Sendungsdatenimport. Richte einmal die Importvorlage ein. Anleitung und Muster-CSV findest du in den Einstellungen. Für die Abrechnung über die CSV dort deine 14-stellige Warenpost-Abrechnungsnummer hinterlegen. PortoPilot exportiert sie zusammen mit der Produktkennung V66WPI. Gewicht pro Sendung angeben oder für gleich schwere Sendungen einen Standardwert setzen. Importierte Aufträge in der Sendungsübersicht prüfen. Bei Bestellungen für Länder außerhalb der EU öffnet PortoPilot die Vorschau zur Eingabe von Zollangaben. Die CSV unterstützt bis zu vier Zollpositionen. Die Spalten in der DHL-Vorlage anhand der Muster-CSV zuordnen.
+- **Warenpost International** öffnet das Geschäftskundenportal und verwendet dessen Sendungsdatenimport. Richte einmal die Importvorlage ein. Anleitung und Muster-CSV findest du in den Einstellungen. Für die Abrechnung über die CSV dort deine 14-stellige Warenpost-Abrechnungsnummer hinterlegen. Frankierfuchs exportiert sie zusammen mit der Produktkennung V66WPI. Gewicht pro Sendung angeben oder für gleich schwere Sendungen einen Standardwert setzen. Importierte Aufträge in der Sendungsübersicht prüfen. Bei Bestellungen für Länder außerhalb der EU öffnet Frankierfuchs die Vorschau zur Eingabe von Zollangaben. Die CSV unterstützt bis zu vier Zollpositionen. Die Spalten in der DHL-Vorlage anhand der Muster-CSV zuordnen.
 - Käufer-E-Mail und Liefername stammen aus derselben Etsy-Bestellkarte. Der DHL-Export enthält die Empfänger-E-Mail. Beim Geschäftskundenimport werden zusätzlich die Etsy-Referenz und Absenderdaten einschließlich E-Mail und Telefon übergeben. Die Zuordnung läuft über die Importvorlage im Portal. Ein Adresszusatz bleibt erhalten. Preiszahlung, Etikettendruck und Versandbestätigung in Etsy liegen bei dir.
 - Bei einer abweichenden Portalansicht bleiben DHL- und GK-Dateien über **CSV speichern** verfügbar. Vor einem erneuten Import die bereits übernommenen Positionen kontrollieren.
+- Das Frankierfuchs-Fenster lässt sich am Griff **⠿** verschieben und über **–** einklappen, falls es eine Schaltfläche des Portals verdeckt. Position und Zustand bleiben je Website gespeichert.
 
 ## Daten und Berechtigungen
 
@@ -45,4 +48,4 @@ Die Seite `tests/browser.html` führt lokale DOM-Tests für die Etsy-Ansicht und
 - [DHL-Onlinefrankierung mit CSV-Import](https://www.dhl.de/de/privatkunden/pakete-versenden/online-frankieren.html?type=ShoppingCartImport)
 - [Internetmarke Warensendung](https://shop.deutschepost.de/warensendung-bis-1000g-internetmarke)
 - [Post & DHL Geschäftskundenportal](https://geschaeftskunden.dhl.de/)
-- [Temporäre Installation in Firefox](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/)
+- [Temporäre Installation in Firefox](https://extensionworkshop.com/documentation/firefox/temporary-installation-in-firefox/)

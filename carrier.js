@@ -9,16 +9,106 @@
   box.style.cssText = "position:fixed;right:12px;bottom:12px;z-index:2147483646";
   const css = document.createElement("style");
   css.textContent =
-    "section{background:#fff;color:#211e18;box-shadow:0 2px 18px #0003;border:1px solid #aaa;border-radius:10px;padding:12px 14px;max-width:330px;font:14px/1.4 system-ui}p{margin:4px 0}button{margin:4px 6px 0 0;padding:4px 8px;cursor:pointer}";
+    "section{background:#fff;color:#211e18;box-shadow:0 2px 18px #0003;border:1px solid #aaa;border-radius:10px;padding:12px 14px;max-width:330px;font:14px/1.4 system-ui}p{margin:4px 0}button{margin:4px 6px 0 0;padding:4px 8px;cursor:pointer}" +
+    ".head{display:flex;align-items:start;gap:6px;cursor:move;touch-action:none;user-select:none}" +
+    ".head strong{font-weight:600;flex:1}" +
+    ".head .grip{color:#8a8578;user-select:none}" +
+    ".head button{margin:0;padding:0 6px;font:inherit;line-height:1.4}" +
+    ".collapsed p,.collapsed .actions{display:none}";
   const panel = document.createElement("section"),
+    head = document.createElement("div"),
+    grip = document.createElement("span"),
     heading = document.createElement("strong"),
+    collapse = document.createElement("button"),
     status = document.createElement("p"),
     actions = document.createElement("div");
-  heading.textContent = "PortoPilot · " + title;
+  head.className = "head";
+  actions.className = "actions";
+  grip.className = "grip";
+  grip.textContent = "⠿";
+  grip.setAttribute("aria-hidden", "true");
+  heading.textContent = "Frankierfuchs · " + title;
+  collapse.type = "button";
+  collapse.textContent = "–";
+  collapse.title = "Bericht einklappen";
+  collapse.setAttribute("aria-expanded", "true");
   status.setAttribute("aria-live", "polite");
-  panel.append(heading, status, actions);
+  head.append(grip, heading, collapse);
+  panel.append(head, status, actions);
   root.append(css, panel);
   document.body.append(box);
+  let dragged = false;
+  function toggle() {
+    const collapsed = panel.classList.toggle("collapsed");
+    collapse.textContent = collapsed ? "+" : "–";
+    collapse.title = collapsed ? "Bericht ausklappen" : "Bericht einklappen";
+    collapse.setAttribute("aria-expanded", String(!collapsed));
+    keepVisible();
+  }
+  function keepVisible() {
+    if (!dragged) return;
+    const rect = box.getBoundingClientRect();
+    box.style.left = Math.max(0, Math.min(rect.left, innerWidth - rect.width)) + "px";
+    box.style.top = Math.max(0, Math.min(rect.top, innerHeight - rect.height)) + "px";
+  }
+  function savePosition() {
+    const rect = box.getBoundingClientRect();
+    try {
+      localStorage.setItem(
+        "frankierfuchs.panel",
+        JSON.stringify({
+          dragged,
+          left: Math.round(rect.left),
+          top: Math.round(rect.top),
+          collapsed: panel.classList.contains("collapsed"),
+        }),
+      );
+    } catch {}
+  }
+  collapse.addEventListener("click", () => {
+    toggle();
+    savePosition();
+  });
+  head.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || e.target === collapse) return;
+    const rect = box.getBoundingClientRect(), offsetX = e.clientX - rect.left, offsetY = e.clientY - rect.top;
+    let moved = false;
+    box.style.right = box.style.bottom = "auto";
+    box.style.left = rect.left + "px";
+    box.style.top = rect.top + "px";
+    head.setPointerCapture(e.pointerId);
+    const move = (ev) => {
+      if (!moved && Math.abs(ev.clientX - e.clientX) + Math.abs(ev.clientY - e.clientY) < 3) return;
+      moved = dragged = true;
+      box.style.left = Math.max(0, Math.min(ev.clientX - offsetX, innerWidth - box.offsetWidth)) + "px";
+      box.style.top = Math.max(0, Math.min(ev.clientY - offsetY, innerHeight - box.offsetHeight)) + "px";
+    };
+    const stop = () => {
+      head.removeEventListener("pointermove", move);
+      head.removeEventListener("pointerup", stop);
+      head.removeEventListener("pointercancel", stop);
+      if (moved) savePosition();
+      else if (!dragged) {
+        box.style.left = box.style.top = "";
+        box.style.right = box.style.bottom = "12px";
+      }
+    };
+    head.addEventListener("pointermove", move);
+    head.addEventListener("pointerup", stop);
+    head.addEventListener("pointercancel", stop);
+  });
+  addEventListener("resize", keepVisible);
+  try {
+    const saved = JSON.parse(localStorage.getItem("frankierfuchs.panel") || "null");
+    if (saved?.collapsed) toggle();
+    if (saved?.dragged && Number.isFinite(saved.left) && Number.isFinite(saved.top)) {
+      dragged = true;
+      box.style.right = box.style.bottom = "auto";
+      box.style.left = saved.left + "px";
+      box.style.top = saved.top + "px";
+      keepVisible();
+    }
+  } catch {}
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const normalize = (s) => (s || "").trim().replace(/\s+/g, " ");
   const visible = (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
@@ -38,13 +128,15 @@
     actions.append(b);
   }
   const say = (s) => {
-    if (status.textContent !== s) status.textContent = s;
+    if (status.textContent === s) return;
+    status.textContent = s;
+    keepVisible();
   };
   function download() {
     const bytes = Versand.fileData(job.kind, job.orders, job.s);
     const url = URL.createObjectURL(new Blob([bytes], { type: "text/csv" })), a = document.createElement("a");
     a.href = url;
-    a.download = "PortoPilot-" + job.kind + ".csv";
+    a.download = "Frankierfuchs-" + job.kind + ".csv";
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 12000);
   }
@@ -197,7 +289,7 @@
   }
   function attach(input) {
     const bytes = Versand.fileData(job.kind, job.orders, job.s), dt = new DataTransfer();
-    dt.items.add(new File([bytes], "PortoPilot-" + job.kind + ".csv", { type: "text/csv" }));
+    dt.items.add(new File([bytes], "Frankierfuchs-" + job.kind + ".csv", { type: "text/csv" }));
     input.files = dt.files;
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.dispatchEvent(new Event("change", { bubbles: true }));
