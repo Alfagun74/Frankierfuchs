@@ -4,8 +4,7 @@ const Versand = (() => {
     post: {
       label: "Warensendung",
       shop: "https://shop.deutschepost.de/",
-      url:
-        "https://shop.deutschepost.de/internetmarke?productId=WS1000&receiverCountry=DEU&productCategory=DOCUMENT",
+      url: "https://shop.deutschepost.de/shop/deeplink/internetmarke?pplId=290",
     },
     dhl: {
       label: "Päckchen S",

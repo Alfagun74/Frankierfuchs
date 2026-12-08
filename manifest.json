@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Frankierfuchs für Etsy",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Lieferanschriften und Käufer-E-Mail in Etsy anzeigen und ausgewählte Bestellungen zum Versand vorbereiten.",
   "browser_specific_settings": {
     "gecko": {
@@ -54,7 +54,8 @@
     },
     {
       "matches": [
-        "https://shop.deutschepost.de/*",
+        "https://shop.deutschepost.de/",
+        "https://shop.deutschepost.de/shop/*",
         "https://www.dhl.de/de/privatkunden/pakete-versenden/online-frankieren.html*",
         "https://geschaeftskunden.dhl.de/*"
       ],

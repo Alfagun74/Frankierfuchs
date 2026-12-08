@@ -117,12 +117,12 @@
   } catch {}
   const normalize = (s) => (s || "").trim().replace(/\s+/g, " ");
   const visible = (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
-  const elements = () =>
-    [...document.querySelectorAll("button,a,[role=button],input[type=submit]")].filter((e) =>
+  const elements = (scope) =>
+    [...scope.querySelectorAll("button,a,[role=button],input[type=submit]")].filter((e) =>
       visible(e) && !e.disabled && e.getAttribute("aria-disabled") !== "true"
     );
-  const control = (rx) =>
-    elements().find((e) => rx.test(normalize(e.innerText || e.value || e.getAttribute("aria-label"))));
+  const control = (rx, scope = document) =>
+    elements(scope).find((e) => rx.test(normalize(e.innerText || e.value || e.getAttribute("aria-label"))));
   function button(label, fn) {
     const b = document.createElement("button");
     b.type = "button";
@@ -152,9 +152,10 @@
     job = await api("job");
   }
   let timer, locked = false, stopped = false, attempts = 0;
-  const postFileAttached = new WeakSet();
   const pageText = () => document.body.innerText.replace(panel.innerText, "");
   function postSession() {
+    const accountMenu = document.getElementById("mainnav__item-account");
+    if (accountMenu && visible(accountMenu)) return { signedIn: true };
     const account = document.getElementById("mainnav__item-login");
     const label = normalize(account?.getAttribute("aria-label") || account?.title);
     const icon = account?.querySelector("use");
@@ -181,69 +182,63 @@
       location.assign(job.url);
       return;
     }
-    if (job.stage === "postProduct") {
-      const row = document.querySelector('[role=row][aria-selected=true], tr[aria-selected=true]');
-      const product = normalize(row?.getAttribute("aria-label") || row?.textContent).replace(/\u200b/g, "");
-      if (!row?.id.endsWith("-WS1000") && !/^Warensendung bis 1[.\s]?000 g\b/i.test(product)) {
-        say("Warte auf die Produktauswahl „Warensendung bis 1.000 g“ im Post-Shop.");
-        return;
-      }
-      const dataImport = control(/^(?:Datenimport|CSV[- ](?:Adress[- ])?Import)$/i);
-      if (!dataImport) {
-        say("Bitte „Datenimport“ für die Warensendung öffnen. Die CSV lässt sich hier speichern.");
-        return;
-      }
-      await advance("postImport");
-      clickOnce(dataImport);
-      return;
-    }
-    const params = new URLSearchParams(location.search);
+    const pane = document.getElementById("tabpane-csv");
     if (job.stage === "uploaded") {
-      const main = document.querySelector('main, [role=main]');
-      const result = normalize(main?.innerText);
-      const error = /ungültig|fehlerhaft|nicht (?:möglich|importiert|gelesen|verarbeitet)|Import fehlgeschlagen|unbekannte (?:Spalte|Produktkennung)|keine (?:gültigen|verwertbaren) (?:Adressen|Daten)/i;
-      const feedback = [...(main?.querySelectorAll('[role=alert], [role=status], h1, h2, p') || [])]
-        .map((element) => normalize(element.innerText))
-        .find((message) => message && error.test(message) && !/Bitte beachten Sie/i.test(message));
-      if (feedback) {
-        say("Der Post-Shop meldet: " + feedback);
+      if (!pane || !visible(pane)) {
+        say("CSV an den Post-Shop übergeben. Bitte die Importmeldung im Shop prüfen.");
+        return;
+      }
+      const error = [...pane.querySelectorAll('[role=alert], .error, .error-message')]
+        .find((element) => visible(element) && normalize(element.innerText));
+      if (error) {
+        say("Der Post-Shop meldet: " + normalize(error.innerText));
         stopped = true;
         return;
       }
-      const count = result.match(/(\d+)\s+(?:Adressen?|Einträg(?:e)?|Datensätz(?:e)?)\s+(?:gelesen|importiert|gefunden)/i);
-      const review = control(/^Adressen übernehmen$/i);
-      if (count && Number(count[1]) !== job.orders.length) {
-        say("Der Post-Shop meldet eine abweichende Importmenge. Bitte die Vorschau prüfen.");
-        stopped = true;
-      } else if (count || review || /Datenimport erfolgreich|erfolgreich importiert/i.test(result)) {
+      const [sender, recipients] = pane.querySelectorAll("table");
+      const count = recipients?.querySelectorAll('tbody tr input[type="checkbox"]').length ?? 0;
+      if (sender?.querySelector('tbody tr input[type="checkbox"]') && count === job.orders.length) {
         await advance("done");
         say("Importvorschau im Post-Shop prüfen.");
         stopped = true;
+      } else if (count > 0) {
+        say("Bitte Absender und Anzahl der Empfänger in der Importvorschau prüfen.");
       } else {
         say("CSV an den Post-Shop übergeben. Warte auf die Importmeldung.");
       }
       return;
     }
-    if (job.stage !== "postImport" || !["DataImport", "LetterAddress"].includes(params.get("type"))) {
-      say("Warte auf den CSV-Import für die Warensendung.");
+    if (job.stage === "postProduct") {
+      const product = [...document.querySelectorAll("h2")].some((heading) =>
+        visible(heading) && /Internetmarke Warensendung bis 1[.\s]?000 g\b/i.test(normalize(heading.textContent))
+      );
+      if (!product) {
+        say("Warte auf die Internetmarke „Warensendung bis 1.000 g“ im Post-Shop.");
+        return;
+      }
+      const tab = document.getElementById("tab-csv");
+      if (!tab || !visible(tab)) {
+        clickOnce(control(/^Absender und Empfänger hinzufügen$/i));
+        say("Warte auf den Adressdialog der Warensendung.");
+      } else if (tab.getAttribute("aria-selected") !== "true" || !pane || !visible(pane)) {
+        clickOnce(tab);
+        say("Warte auf die CSV-Adressauswahl.");
+      } else {
+        await advance("postImport");
+      }
       return;
     }
-    const main = document.querySelector('main, [role=main]');
-    const inputs = main?.querySelectorAll('input[type=file]');
-    if (inputs?.length !== 1) {
-      say("Im Post-Shop ist kein eindeutiges CSV-Dateifeld sichtbar. Die CSV lässt sich hier speichern.");
+    if (job.stage !== "postImport" || !pane || !visible(pane)) {
+      say("Bitte den CSV-Import im Adressdialog öffnen.");
       return;
     }
-    const input = inputs[0];
-    if (!postFileAttached.has(input)) {
-      postFileAttached.add(input);
-      attach(input);
-    }
-    const upload = control(/^(?:Meine )?CSV[- ]Datei (?:hochladen|importieren)$/i);
-    if (!upload || !main.contains(upload)) {
-      say("CSV ausgewählt. Warte auf die Freigabe des Uploads.");
+    const input = pane.querySelector('input#csv-upload[type="file"]');
+    const upload = control(/^Datei hochladen$/i, pane);
+    if (!input || !upload) {
+      say("Warte auf das Dateifeld und die Upload-Schaltfläche im Adressdialog.");
       return;
     }
+    attach(input);
     await advance("uploaded");
     upload.click();
   }
