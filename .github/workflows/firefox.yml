@@ -45,4 +45,6 @@ jobs:
             echo "::warning::Mozilla signing skipped. Configure both WEB_EXT_API_KEY and WEB_EXT_API_SECRET."
             exit 0
           fi
-          npx --yes web-ext@10.8.0 sign --channel=listed --source-dir=extension
+          printf '%s\n' '{"version":{"license":"all-rights-reserved"}}' > "$RUNNER_TEMP/amo-metadata.json"
+          npx --yes web-ext@10.8.0 sign --channel=listed --source-dir=extension \
+            --amo-metadata "$RUNNER_TEMP/amo-metadata.json"
