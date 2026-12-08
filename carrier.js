@@ -19,7 +19,6 @@
   panel.append(heading, status, actions);
   root.append(css, panel);
   document.body.append(box);
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const normalize = (s) => (s || "").trim().replace(/\s+/g, " ");
   const visible = (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
   const elements = () =>
@@ -36,6 +35,7 @@
       if (e.isTrusted) fn();
     };
     actions.append(b);
+    return b;
   }
   const say = (s) => {
     if (status.textContent !== s) status.textContent = s;
@@ -48,12 +48,61 @@
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 12000);
   }
-  if (job.kind !== "post") button("CSV speichern", download);
+  const postLogin = () => document.getElementById("mainnav__item-login");
+  function sessionState() {
+    const account = postLogin();
+    const label = normalize(account?.getAttribute("aria-label") || account?.title);
+    const icon = account?.querySelector("use");
+    const mode = icon?.getAttribute("href") || icon?.getAttribute("xlink:href") || "";
+    if (/#userLoggedIn$/i.test(mode) || /^Abmelden$/i.test(label) ||
+      control(/^Abmelden$/i)) return "signed-in";
+    if (/#userLoggedOut$/i.test(mode) || /^Anmelden$/i.test(label)) return "signed-out";
+    return "unknown";
+  }
+  if (job.kind === "post") {
+    const login = button("Im Postshop anmelden", () => postLogin()?.click());
+    const save = button("Internetmarke-Adress-CSV speichern", () => {
+      if (sessionState() === "signed-out") return;
+      try {
+        download();
+      } catch (e) {
+        say(e.message);
+      }
+    });
+    const individual = button("Alte Einzelerfassung starten", () => runManual(async () => {
+      if (job.postIndividual || sessionState() === "signed-out") return;
+      if (!await api("enablePostIndividual")) throw Error("Der Auftrag kann nicht gestartet werden.");
+      job = await api("job");
+      location.assign(job.url);
+    }));
+    function refreshPostPanel() {
+      const state = sessionState();
+      login.hidden = state !== "signed-out" || !postLogin();
+      save.hidden = state === "signed-out" || job.postIndividual;
+      individual.hidden = state === "signed-out" || job.postIndividual;
+      save.textContent = state === "signed-in" ? "Internetmarke-Adress-CSV speichern" : "Angemeldet: Adress-CSV speichern";
+      individual.textContent = state === "signed-in" ? "Alte Einzelerfassung starten" : "Angemeldet: alte Einzelerfassung";
+      if (state === "signed-out") {
+        say("Bitte zuerst im Postshop anmelden. Danach stehen die Versandoptionen hier bereit.");
+      } else if (!job.postIndividual) {
+        const prefix = state === "unknown" ? "Bitte zuerst im Postshop anmelden. " : "";
+        say(prefix + job.orders.length + " Empfängeradresse(n) vorbereitet. Die Adress-CSV ist für den klassischen Internetmarke-CSV-Import (falls angezeigt) oder das E-Porto Add-In. Nicht in den neuen „Datenimport“ für DHL-Pakete hochladen. Alternativ die bisherige Einzelerfassung starten. Vor Kauf im Warenkorb prüfen.");
+      }
+    }
+    refreshPostPanel();
+    const observer = new MutationObserver(refreshPostPanel);
+    observer.observe(document.documentElement, {
+      subtree: true, childList: true, attributes: true,
+      attributeFilter: ["aria-label", "title", "href", "xlink:href"],
+    });
+    addEventListener("pageshow", refreshPostPanel);
+  } else button("CSV speichern", download);
   async function advance(to) {
     const ok = await api("advance", { from: job.stage, to, index: job.index });
     if (!ok) throw Error("Der Auftrag hat sich geändert. Seite neu laden.");
     job = await api("job");
   }
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   function fill(input, value) {
     input.focus({ preventScroll: true });
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value);
@@ -75,6 +124,7 @@
     }
   }
   async function post() {
+    if (sessionState() === "signed-out") return;
     if (job.stage === "postSent") {
       if (
         /(?:wurde(?:n)? (?:dem |zum |in den )?Warenkorb (?:hinzugefügt|gelegt)|erfolgreich (?:in den Warenkorb gelegt|zum Warenkorb hinzugefügt))/i
@@ -304,8 +354,10 @@
     if (locked || stopped) return;
     locked = true;
     try {
-      if (job.kind === "post") await post();
-      else await batch();
+      if (job.kind === "post") {
+        if (job.postIndividual) await post();
+        else stopped = true;
+      } else await batch();
     } catch (e) {
       stopped = true;
       say(e.message);

@@ -48,6 +48,7 @@ const Versand = (() => {
   ];
   const eu = new Set("AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK".split(" "));
   const needsCustoms = (country) => known.has(country) && !eu.has(country);
+  const postHeader = ["NAME", "ZUSATZ", "STRASSE", "NUMMER", "PLZ", "STADT", "LAND", "ADRESS_TYP"];
   const gkHeader = [
     "EtsyReferenz",
     "Name",
@@ -166,6 +167,22 @@ const Versand = (() => {
     }
     return "";
   }
+  function postIssue(a) {
+    for (const [key, label, max] of [
+      ["name", "Name", 140], ["extra", "Adresszusatz", 50], ["street", "Straße", 35],
+      ["number", "Hausnummer", 7], ["city", "Ort", 50],
+    ]) {
+      const field = clean(a[key]);
+      if (field.length > max) return label + " ist für die Postshop-CSV zu lang (maximal " + max + " Zeichen).";
+      if (/[\r\n\x00]/.test(field)) return label + " enthält einen Zeilenumbruch.";
+      try {
+        encode1252(field, "Postshop");
+      } catch (e) {
+        return e.message;
+      }
+    }
+    return "";
+  }
   function senderIssue(s, kind) {
     if ((kind === "dhl" || kind === "gk") && !/^[^\s@]+@[^\s@]+$/.test(clean(s.email))) {
       return "Bitte zuerst die Absender-E-Mail in den Einstellungen speichern.";
@@ -176,10 +193,10 @@ const Versand = (() => {
     if (kind === "gk" && s.billingSource !== "template" && !/^\d{10}66[A-Z0-9]{2}$/i.test(clean(s.billingNumber))) {
       return "Bitte die 14-stellige DHL-Abrechnungsnummer für Warenpost International (Verfahren 66) in den Einstellungen speichern.";
     }
-    return [s.name, s.street, s.number, s.city].every(clean) &&
-        /^\d{5}$/.test(s.zip)
-      ? ""
-      : "Bitte zuerst deine deutsche Absenderadresse in den Einstellungen speichern.";
+    if (![s.name, s.street, s.number, s.city].every(clean) || !/^\d{5}$/.test(s.zip)) {
+      return "Bitte zuerst deine deutsche Absenderadresse in den Einstellungen speichern.";
+    }
+    return "";
   }
   function csv(rows) {
     return rows.map((row) =>
@@ -192,25 +209,35 @@ const Versand = (() => {
       }).join(";")
     ).join("\r\n") + "\r\n";
   }
-  function encode1252(text) {
+  const windows1252 = (() => {
     const decoder = new TextDecoder("windows-1252");
-    const map = new Map(
-      Array.from(
-        { length: 256 },
-        (_, i) => [decoder.decode(Uint8Array.of(i)), i],
-      ),
+    return new Map(
+      Array.from({ length: 256 }, (_, i) => [decoder.decode(Uint8Array.of(i)), i]),
     );
+  })();
+  function encode1252(text, portal = "DHL") {
     return Uint8Array.from(Array.from(text, (c) => {
-      if (!map.has(c)) {
+      if (!windows1252.has(c)) {
         throw Error(
           "Zeichen „" + c +
-            "“ ist im DHL-CSV nicht darstellbar. Schreibweise in der Vorschau anpassen.",
+            "“ ist im " + portal + "-CSV nicht darstellbar. Schreibweise anpassen.",
         );
       }
-      return map.get(c);
+      return windows1252.get(c);
     }));
   }
   function fileData(kind, orders, s) {
+    if (kind === "post") {
+      const senderError = senderIssue(s, kind) || postIssue(s);
+      if (senderError) throw Error(senderError);
+      if (!orders.length || orders.length > 999) throw Error("Der Postshop erlaubt 1 bis 999 Empfänger je Import.");
+      const row = (a) => [a.name, a.extra, a.street, a.number, a.zip, a.city, "DEU", "HOUSE"];
+      for (const a of orders) {
+        const error = issue(a, kind) || postIssue(a);
+        if (error) throw Error("#" + a.id + " · " + error);
+      }
+      return encode1252(csv([postHeader, row(s), ...orders.map(row)]), "Postshop");
+    }
     if (kind === "gk") {
       return new TextEncoder().encode(
         csv([

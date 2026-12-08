@@ -46,7 +46,7 @@
     if (!mode) {
       for (const sub of ["etsy", "post", "dhl", "gk"]) {
         const f = document.createElement("iframe");
-        f.src = "?case=" + sub + (sub === "post" ? "&type=LetterAddress" : "");
+        f.src = "?case=" + sub;
         document.body.append(f);
         await until(
           () => f.contentDocument?.querySelector("#result")?.dataset.end,
@@ -178,40 +178,29 @@
         },
       };
       if (mode === "post") {
-        for (const role of ["receiver", "sender"]) {
-          for (
-            const name of [
-              "name2",
-              "name3",
-              "street",
-              "streetNumber",
-              "plz",
-              "city",
-            ]
-          ) {
-            const i = document.createElement("input");
-            i.name = "letter-" + role + "-" + name;
-            document.body.append(i);
-          }
-        }
-        const b = document.createElement("button");
-        b.textContent = "In den Warenkorb";
-        document.body.append(b);
-        b.onclick = () => {
-          expect(
-            document.querySelector('[name="letter-receiver-plz"]').value ===
-              "07743",
-            "Falsche Empfänger-PLZ",
-          );
-          expect(
-            document.querySelector('[name="letter-sender-name2"]').value ===
-              "Musterhaus",
-            "Falscher Absender",
-          );
-          b.after(
-            document.createTextNode("Erfolgreich in den Warenkorb gelegt"),
-          );
-        };
+        const login = document.createElement("button");
+        login.id = "mainnav__item-login";
+        login.setAttribute("aria-label", "Anmelden");
+        login.innerHTML = '<svg><use href="sprite.svg#userLoggedOut"></use></svg>';
+        const cart = document.createElement("button");
+        cart.textContent = "In den Warenkorb";
+        let cartClicks = 0;
+        cart.onclick = () => cartClicks++;
+        document.body.append(login, cart);
+        await script("carrier.js");
+        await until(() => document.querySelector("aside")?.shadowRoot, "Postshop-Hilfe fehlt");
+        const root = document.querySelector("aside").shadowRoot;
+        const [signIn, save, individual] = root.querySelectorAll("button");
+        expect(!signIn.hidden && save.hidden && individual.hidden, "CSV darf vor Anmeldung nicht angeboten werden");
+        login.setAttribute("aria-label", "Abmelden");
+        login.querySelector("use").setAttribute("href", "sprite.svg#userLoggedIn");
+        await until(() => signIn.hidden && !save.hidden, "CSV fehlt nach Anmeldung");
+        expect(save.textContent === "Internetmarke-Adress-CSV speichern", "Speicherbutton fehlt");
+        expect(root.textContent.includes("E-Porto Add-In") && root.textContent.includes("DHL-Pakete"), "Abgrenzung zum Paketimport fehlt");
+        login.setAttribute("aria-label", "Anmelden");
+        login.querySelector("use").setAttribute("href", "sprite.svg#userLoggedOut");
+        await until(() => !signIn.hidden && save.hidden, "Abmeldung wird nicht erkannt");
+        expect(cartClicks === 0 && job.stage === "ready", "Der Postshop darf nichts selbst in den Warenkorb legen");
       } else {
         const file = document.createElement("input");
         file.type = "file";
@@ -266,12 +255,12 @@
             document.body.prepend(h);
           };
         };
+        await script("carrier.js");
+        await until(
+          () => job.stage === "done",
+          "Übertragung stockt bei " + job.stage,
+        );
       }
-      await script("carrier.js");
-      await until(
-        () => job.stage === "done",
-        "Übertragung stockt bei " + job.stage,
-      );
     }
     result.textContent = "BESTANDEN";
     result.dataset.end = "pass";

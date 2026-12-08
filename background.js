@@ -85,16 +85,21 @@ browser.runtime.onMessage.addListener((msg, sender) => {
     job.retriedLink = true;
     return Promise.resolve(job.url);
   }
+  if (msg.type === "enablePostIndividual" && job.kind === "post" && job.stage === "ready") {
+    job.postIndividual = true;
+    return Promise.resolve(true);
+  }
   if (msg.type === "advance") {
+    if (job.kind === "post" && !job.postIndividual) return Promise.resolve(false);
     if (job.index !== msg.index || job.stage !== msg.from) {
       return Promise.resolve(false);
     }
     const next = {
-      ready: ["attached", "postSent"],
+      ready: job.kind === "post" ? ["postSent"] : ["attached"],
       attached: ["uploaded"],
       uploaded: ["cartSent", "done"],
-      postSent: ["ready", "done"],
       cartSent: ["done"],
+      postSent: ["ready", "done"],
     };
     if (!next[job.stage]?.includes(msg.to)) return Promise.resolve(false);
     if (job.stage === "postSent" && msg.to === "ready") job.index++;
