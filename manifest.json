@@ -5,7 +5,7 @@
   "description": "Lieferanschriften und Käufer-E-Mail in Etsy anzeigen und ausgewählte Bestellungen zum Versand vorbereiten.",
   "browser_specific_settings": {
     "gecko": {
-      "id": "frankierfuchs@alkanlabs.de",
+      "id": "portopilot@alkanlabs.de",
       "strict_min_version": "140.0",
       "data_collection_permissions": {
         "required": ["personallyIdentifyingInfo", "financialAndPaymentInfo"]
