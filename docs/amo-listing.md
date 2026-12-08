@@ -1,7 +1,6 @@
 # AMO-Listentexte für Frankierfuchs
 
-Felder im Add-on Developer Hub (`addons.mozilla.org` → My Add-ons → Frankierfuchs → Edit Product Page).
-Zuerst Englisch (US) ausfüllen und speichern, danach oben rechts „Localize for“ auf Deutsch stellen und die deutsche Fassung eintragen.
+Im Mozilla Developer Hub unter My Add-ons → Frankierfuchs → Edit Product Page. Die Kurzbeschreibung darf höchstens 250 Zeichen haben.
 
 ## English (US)
 
@@ -11,32 +10,32 @@ Zuerst Englisch (US) ausfüllen und speichern, danach oben rechts „Localize fo
 Frankierfuchs for Etsy
 ```
 
-**Summary** (max. 250 Zeichen)
+**Kurzbeschreibung**
 
 ```
-See the buyer's email next to the shipping address on Etsy and move selected orders into the DHL or Deutsche Post portal without retyping addresses. All data stays in Firefox.
+Prepare Etsy orders for Deutsche Post Warensendung, DHL Päckchen S, or Warenpost International. Transfer shipping addresses from Etsy Shop Manager for one order or up to 100 at a time.
 ```
 
-**Description**
+**Beschreibung**
 
 ```
-Frankierfuchs speeds up shipping for Etsy sellers in Germany. It works on the Etsy orders page and on the DHL and Deutsche Post shipping portals.
+Frankierfuchs transfers shipping addresses from Etsy Shop Manager to Deutsche Post and DHL. It is designed for sellers shipping from Germany. Prepare a single order or up to 100 selected orders at a time.
 
-What it does:
+Supported shipping options:
 
-- Opens the shipping address on the Etsy order card and shows the buyer's email next to it.
-- Prepares one order or up to 100 selected orders for three shipping routes.
-- Warensendung: fills recipient and sender at the Deutsche Post Internetmarke shop (up to 1,000 g).
-- Päckchen S: passes German addresses to DHL Onlinefrankierung as a batch import (product code PAECKS.DEU).
-- Warenpost International: exports shipment data for the DHL business customer portal, including customs fields and the billing number.
-- Copies recipient, sender and customs data into the portal, so nothing has to be typed twice.
-- Shift-click opens an address check to correct a single shipment before it is handed over.
+- Warensendung up to 1,000 g: prepare Internetmarke postage in the Deutsche Post shop. From version 1.1.1, the extension uploads addresses into the CSV import preview.
+- Päckchen S: prepare German delivery addresses for DHL's batch import.
+- Warenpost International: send shipment records to the DHL business portal with the Etsy order reference and customs details where required.
 
-Your data:
+Getting started:
 
-Sender details and template settings are stored locally in Firefox. The active handover lives in the extension's memory and is bound to the open shipping tab. No account, no API key, no tracking. Payment, label printing and the shipping confirmation in Etsy stay with you.
+1. Save your sender address in the extension settings.
+2. Open Orders in Etsy Shop Manager and pick a shipping option. Shift-click to review and edit addresses before transfer.
+3. Review the prepared shipments in the shipping portal, where you can pay and print labels.
 
-Frankierfuchs is an independent project and is not affiliated with Etsy, DHL or Deutsche Post.
+Frankierfuchs shows the buyer's email on the order card and stores sender and template settings locally in Firefox. When you start a transfer, it sends the shipping data needed for that shipment to the selected shipping provider.
+
+Frankierfuchs is an independent add-on from Alkan Labs.
 ```
 
 ## Deutsch
@@ -47,39 +46,38 @@ Frankierfuchs is an independent project and is not affiliated with Etsy, DHL or 
 Frankierfuchs für Etsy
 ```
 
-**Summary** (max. 250 Zeichen)
+**Kurzbeschreibung**
 
 ```
-Lieferanschrift und Käufer-E-Mail in Etsy sehen und ausgewählte Bestellungen ohne Abtippen an DHL oder Deutsche Post übergeben. Alle Daten bleiben in Firefox.
+Versand für Etsy-Bestellungen vorbereiten und Lieferadressen aus dem Shop-Manager an Deutsche Post und DHL übergeben. Für Warensendung, Päckchen S und Warenpost International.
 ```
 
-**Description**
+**Beschreibung**
 
 ```
-Frankierfuchs beschleunigt den Versand für Etsy-Verkäufer in Deutschland. Die Erweiterung arbeitet auf der Etsy-Bestellseite und in den Versandportalen von DHL und Deutsche Post.
+Frankierfuchs übernimmt Lieferadressen aus dem Etsy-Shop-Manager in die Versandportale der Deutschen Post und DHL. Die Erweiterung richtet sich an Etsy-Verkäufer, die aus Deutschland versenden. Du kannst einzelne Bestellungen bearbeiten oder bis zu 100 ausgewählte Bestellungen auf einmal vorbereiten.
 
-Was sie macht:
+Versandarten:
 
-- Klappt die Lieferanschrift in der Etsy-Bestellkarte auf und zeigt die Käufer-E-Mail daneben.
-- Bereitet eine Bestellung oder bis zu 100 ausgewählte Bestellungen für drei Versandwege vor.
-- Warensendung: füllt Empfänger und Absender im Internetmarke-Shop der Deutschen Post (bis 1.000 g).
-- Päckchen S: übergibt deutsche Hausanschriften als Sammelimport an die DHL-Onlinefrankierung (Produktcode PAECKS.DEU).
-- Warenpost International: exportiert Sendungsdaten für das DHL-Geschäftskundenportal, inklusive Zollfeldern und Abrechnungsnummer.
-- Überträgt Empfänger-, Absender- und Zolldaten ins Portal, damit nichts doppelt getippt wird.
-- Umschalt-Klick öffnet die Adressprüfung, um eine einzelne Sendung vor der Übergabe zu korrigieren.
+- Warensendung bis 1.000 g: Internetmarken im Shop der Deutschen Post vorbereiten. Ab Version 1.1.1 lädt Frankierfuchs die Adressen in die CSV-Importvorschau.
+- Päckchen S: deutsche Lieferadressen für den Sammelimport bei DHL vorbereiten.
+- Warenpost International: Sendungsdaten mit Etsy-Bestellreferenz und bei Bedarf Zollangaben ans DHL-Geschäftskundenportal übergeben.
 
-Deine Daten:
+So startest du:
 
-Absenderdaten und Vorlageneinstellungen liegen lokal in Firefox. Die aktive Übergabe liegt im Speicher der Erweiterung und ist an den geöffneten Versandtab gebunden. Kein Konto, kein API-Schlüssel, kein Tracking. Preiszahlung, Etikettendruck und Versandbestätigung in Etsy bleiben bei dir.
+1. Speichere deine Absenderadresse in den Einstellungen der Erweiterung.
+2. Öffne die Bestellungen im Etsy-Shop-Manager und wähle eine Versandart. Mit Umschalt-Klick kannst du Adressen vor der Übergabe prüfen und korrigieren.
+3. Prüfe die vorbereiteten Sendungen im Versandportal. Dort bezahlst du das Porto und druckst die Etiketten.
 
-Frankierfuchs ist ein unabhängiges Projekt und steht in keiner Verbindung zu Etsy, DHL oder Deutsche Post.
+Frankierfuchs zeigt die Käufer-E-Mail in der Bestellkarte und speichert Absender- und Vorlageneinstellungen lokal in Firefox. Wenn du eine Übergabe startest, sendet Frankierfuchs die benötigten Versanddaten an den ausgewählten Versanddienstleister.
+
+Frankierfuchs ist ein unabhängiges Add-on von Alkan Labs.
 ```
 
-## Restliche Felder
+## Weitere Angaben
 
-- **Categories:** `Shopping` (höchstens eine Kategorie passt; die anderen Bereiche betreffen Etsy-Versand nicht).
-- **Website:** `https://github.com/Alfagun74/Frankierfuchs`
-- **Email:** Support-Adresse, die öffentlich sichtbar sein darf. Persönliche Gmail-Adresse besser nicht eintragen.
-- **Icon:** `docs/frankierfuchs-store.png` (512 × 512) im Bereich für Bilder/Product Page hochladen.
-- **Experimental:** nicht ankreuzen.
-- **Requires Payment:** nicht ankreuzen.
+- Kategorie: Shopping
+- Homepage: https://github.com/Alfagun74/Frankierfuchs
+- Support: https://github.com/Alfagun74/Frankierfuchs/issues
+- Icon: `docs/frankierfuchs-store.png`
+- Tags: Etsy, DHL, Deutsche Post, Versand, Internetmarke
