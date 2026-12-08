@@ -80,4 +80,4 @@ Frankierfuchs ist ein unabhängiges Add-on von Alkan Labs.
 - Homepage: https://github.com/Alfagun74/Frankierfuchs
 - Support: https://github.com/Alfagun74/Frankierfuchs/issues
 - Icon: `docs/frankierfuchs-store.png`
-- Tags: Etsy, DHL, Deutsche Post, Versand, Internetmarke
+- Tag: Shopping
