@@ -41,8 +41,8 @@
     },
     {
       "matches": [
-        "https://www.etsy.com/your/orders/sold*",
-        "https://www.etsy.com/*/your/orders/sold*"
+        "https://www.etsy.com/your/*",
+        "https://www.etsy.com/*/your/*"
       ],
       "js": [
         "core.js",

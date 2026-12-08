@@ -99,7 +99,20 @@
           },
         },
       };
+      const secondToggle = document.querySelectorAll("button[aria-expanded]")[1];
+      const secondHandler = secondToggle.onclick;
+      let firstAttempt = false;
+      secondToggle.onclick = () => { firstAttempt = true; };
       await script("etsy.js");
+      await wait(850);
+      expect(!document.querySelector("[data-alkan-versand]"), "PortoPilot ist außerhalb der Bestellungen aktiv");
+      expect(!firstAttempt, "PortoPilot hat außerhalb der Bestellungen geklickt");
+      history.replaceState(null, "", "/your/shops/me/dashboard");
+      history.pushState(null, "", "/your/orders/sold/all");
+      await until(() => firstAttempt, "PortoPilot startet nicht nach SPA-Wechsel");
+      // Simulate hydration adding Etsy's handler without a DOM mutation.
+      secondToggle.onclick = secondHandler;
+      await until(() => secondToggle.getAttribute("aria-expanded") === "true", "Adressschalter wird nach Hydrierung nicht erneut versucht");
       await until(
         () => document.querySelectorAll("[data-alkan-versand=row]").length === 2,
         "Adressleisten fehlen",
@@ -153,11 +166,17 @@
       completed.href = "/your/orders/sold/completed";
       completed.setAttribute("aria-current", "page");
       document.body.append(completed);
+      history.pushState(null, "", completed.pathname);
       await until(() => !document.querySelector("[data-alkan-versand=toolbar],[data-alkan-versand=row]"), "Versandknöpfe unter Abgeschlossen");
       expect(rows[1].querySelector("[data-alkan-versand=email]"), "E-Mail unter Abgeschlossen fehlt");
       completed.remove();
+      history.back();
       await until(() => document.querySelectorAll("[data-alkan-versand=row]").length === 1, "Versandknöpfe unter Alle fehlen");
       expect(document.querySelectorAll("[data-alkan-versand=row]").length === 1, "Falsche Versandknöpfe unter Alle");
+      history.pushState(null, "", "/your/shops/me/dashboard");
+      await until(() => !document.querySelector("[data-alkan-versand]"), "PortoPilot bleibt außerhalb der Bestellungen sichtbar");
+      history.pushState(null, "", "/de/your/orders/sold/new");
+      await until(() => document.querySelectorAll("[data-alkan-versand=row]").length === 2, "PortoPilot fehlt nach Rückkehr über die lokalisierte URL");
     } else {
       const job = {
         kind: mode,
