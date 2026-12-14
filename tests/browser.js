@@ -46,6 +46,7 @@
     if (!mode) {
       for (const sub of ["etsy", "post", "dhl", "gk"]) {
         const f = document.createElement("iframe");
+        if (sub === "gk") { f.width = "900"; f.height = "600"; }
         f.src = "?case=" + sub;
         document.body.append(f);
         await until(
@@ -178,6 +179,7 @@
       history.pushState(null, "", "/de/your/orders/sold/new");
       await until(() => document.querySelectorAll("[data-alkan-versand=row]").length === 2, "PortoPilot fehlt nach Rückkehr über die lokalisierte URL");
     } else {
+      let importReachable = false;
       const job = {
         kind: mode,
         index: 0,
@@ -271,6 +273,7 @@
           h.textContent = "Sendungsdaten importieren";
           document.body.append(h);
           const picker = document.createElement("button");
+          picker.style.width = "220px";
           picker.setAttribute("role", "combobox");
           picker.setAttribute("aria-label", "Importvorlage");
           picker.setAttribute("aria-controls", "templates");
@@ -294,10 +297,14 @@
         const b = document.createElement("button");
         b.textContent = mode === "dhl" ? "Meine CSV-Datei hochladen" : "Import speichern";
         document.body.append(b);
+        const before = b.getBoundingClientRect();
         b.onclick = () => {
           expect(file.files.length === 1, "CSV fehlt");
           b.disabled = true;
           if (mode === "gk") {
+            const rect = b.getBoundingClientRect();
+            importReachable = rect.top === before.top && rect.left === before.left &&
+              document.elementFromPoint(before.left + before.width / 2, before.top + before.height / 2) === b;
             b.after(document.createTextNode("Import erfolgreich"));
             const next = document.createElement("button");
             next.textContent = "Weiter";
@@ -327,7 +334,7 @@
         "Übertragung stockt bei " + job.stage,
       );
       if (mode === "gk") {
-        expect(getComputedStyle(document.querySelector("aside")).position === "static", "GK-Leiste überlagert die Seite");
+        expect(importReachable, "Import speichern verschoben oder verdeckt");
         const next = document.getElementById("gk-continue");
         const bounds = next.getBoundingClientRect();
         expect(document.elementFromPoint(bounds.left + 4, bounds.top + 4) === next, "Weiter-Button im GK-Import verdeckt");

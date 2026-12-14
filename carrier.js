@@ -5,11 +5,9 @@
   if (!job || job.stage === "done") return;
   if (job.kind === "gk" && location.pathname === "/content/vls/vc/ShipmentImport") return;
   const title = Versand.targets[job.kind].label;
-  const inline = job.kind === "gk";
+  const dock = job.kind === "gk" ? "top" : "bottom";
   const box = document.createElement("aside"), root = box.attachShadow({ mode: "open" });
-  box.style.cssText = inline
-    ? "display:block;position:static;margin:12px"
-    : "position:fixed;right:12px;bottom:12px;z-index:2147483646";
+  box.style.cssText = "position:fixed;right:12px;" + dock + ":12px;z-index:2147483646";
   const css = document.createElement("style");
   css.textContent =
     "section{background:#fff;color:#211e18;box-shadow:0 2px 18px #0003;border:1px solid #aaa;border-radius:10px;padding:12px 14px;max-width:330px;font:14px/1.4 system-ui}p{margin:4px 0}button{margin:4px 6px 0 0;padding:4px 8px;cursor:pointer}" +
@@ -26,10 +24,8 @@
     status = document.createElement("p"),
     actions = document.createElement("div");
   head.className = "head";
-  if (inline) head.style.cursor = "default";
   actions.className = "actions";
   grip.className = "grip";
-  grip.hidden = inline;
   grip.textContent = "⠿";
   grip.setAttribute("aria-hidden", "true");
   heading.textContent = "Frankierfuchs · " + title;
@@ -41,8 +37,7 @@
   head.append(grip, heading, collapse);
   panel.append(head, status, actions);
   root.append(css, panel);
-  if (inline) document.body.prepend(box);
-  else document.body.append(box);
+  document.body.append(box);
   let dragged = false;
   function toggle() {
     const collapsed = panel.classList.toggle("collapsed");
@@ -76,7 +71,7 @@
     savePosition();
   });
   head.addEventListener("pointerdown", (e) => {
-    if (inline || e.button !== 0 || e.target === collapse) return;
+    if (e.button !== 0 || e.target === collapse) return;
     const rect = box.getBoundingClientRect(), offsetX = e.clientX - rect.left, offsetY = e.clientY - rect.top;
     let moved = false;
     box.style.right = box.style.bottom = "auto";
@@ -95,8 +90,8 @@
       head.removeEventListener("pointercancel", stop);
       if (moved) savePosition();
       else if (!dragged) {
-        box.style.left = box.style.top = "";
-        box.style.right = box.style.bottom = "12px";
+        box.style.left = box.style.top = box.style.bottom = "";
+        box.style.right = box.style[dock] = "12px";
       }
     };
     head.addEventListener("pointermove", move);
@@ -107,7 +102,7 @@
   try {
     const saved = JSON.parse(localStorage.getItem("frankierfuchs.panel") || "null");
     if (saved?.collapsed) toggle();
-    if (!inline && saved?.dragged && Number.isFinite(saved.left) && Number.isFinite(saved.top)) {
+    if (saved?.dragged && Number.isFinite(saved.left) && Number.isFinite(saved.top)) {
       dragged = true;
       box.style.right = box.style.bottom = "auto";
       box.style.left = saved.left + "px";
