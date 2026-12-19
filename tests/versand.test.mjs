@@ -79,6 +79,63 @@ test("Länder und Hausnummern am Anfang und Ende", () => {
     assert.equal(core.splitStreet(s).number, n);
   }
 });
+test("Mehrzeilige internationale Anschriften: getrennte Hausnummer, Klingel und Wohnung", () => {
+  const cases = [
+    { country: "IT", lines: ["Via Roma 51", "citofono ROSSI"], street: "Via Roma", number: "51", extra: "citofono ROSSI" },
+    { country: "IT", lines: ["Strada Esempio", "41/c Fabbricato A"], street: "Strada Esempio", number: "41/c", extra: "Fabbricato A" },
+    { country: "SE", lines: ["Exempelvägen", "11C"], street: "Exempelvägen", number: "11C", extra: "" },
+    { country: "MT", lines: ["86 Flat 2", "Triq Eżempju"], street: "Triq Eżempju", number: "86", extra: "Flat 2" },
+    { country: "FR", lines: ["Rue Exemple 7", "Bâtiment B", "Étage 3"], street: "Rue Exemple", number: "7", extra: "Bâtiment B, Étage 3" },
+    { country: "IT", lines: ["Via Esempio", "Scala 2"], street: "Via Esempio", number: "", extra: "Scala 2" },
+    { country: "GB", lines: ["39 Quainton Road", "Flat 2"], street: "Quainton Road", number: "39", extra: "Flat 2" },
+    { country: "IT", lines: ["Via Roma 41/c"], street: "Via Roma", number: "41/c", extra: "" },
+  ];
+  for (const [i, { country, lines, street, number, extra }] of cases.entries()) {
+    const actual = core.splitAddressLines(lines);
+    assert.deepEqual({ ...actual }, { street, number, extra });
+    const csv = new TextDecoder().decode(core.fileData("gk", [
+      { ...receiver, ...actual, country, id: String(i + 1), kg: "0.200" },
+    ], sender));
+    const [header, line] = csv.split("\r\n").map(s => s.split(";"));
+    assert.equal(line[header.indexOf("Strasse")], street);
+    assert.equal(line[header.indexOf("Hausnummer")], number);
+    assert.equal(line[header.indexOf("Adresszusatz")], extra);
+  }
+});
+test("Sichtbare Etsy-Adresszeilen zwischen Name und Ort vollständig übernehmen", () => {
+  for (const [locality, zip, city, region] of [
+    ["SE-118 23 Beispielstadt", "SE-118 23", "Beispielstadt", ""],
+    ["12345 Beispielstadt BG", "12345", "Beispielstadt", "BG"],
+    ["Beispielstadt MLH2285", "MLH2285", "Beispielstadt", ""],
+  ]) {
+    const raw = ["Test Person", "Beispielweg", "11C", "Wohnung 2", locality, "Land", "test@example.org"].join("\n");
+    assert.deepEqual(Array.from(core.visibleStreetLines(raw, "Test Person", zip, city, region)), ["Beispielweg", "11C", "Wohnung 2"]);
+  }
+  assert.equal(core.visibleStreetLines("Test Person\nBeispielweg", "Test Person", "12345", "Beispielstadt", ""), null);
+});
+test("Etsy-DOM ohne bekannte Klasse für die zweite Adresszeile", () => {
+  const values = {
+    ".name": "Test Person", ".country-name": "Schweden", ".zip,.postal-code": "SE-118 23",
+    ".city,.locality": "Beispielstadt", ".state,.province,.administrative-area": "",
+  };
+  const dom = {
+    innerText: "Test Person\nExempelvägen\n11C\nSE-118 23 Beispielstadt\nSchweden\ntest@example.org",
+    querySelector: key => ({ textContent: values[key] || "" }),
+    querySelectorAll: () => [{ innerText: "Exempelvägen" }], // actual second-line class unknown
+  };
+  const address = core.readAddress(dom);
+  assert.equal(address.street, "Exempelvägen");
+  assert.equal(address.number, "11C");
+  assert.equal(address.extra, "");
+  assert.equal(address.addressReview, true);
+  const csv = new TextDecoder().decode(core.fileData("gk", [
+    { ...receiver, ...address, kg: "0.200" },
+  ], sender));
+  const [header, line] = csv.split("\r\n").map(s => s.split(";"));
+  assert.equal(line[header.indexOf("Hausnummer")], "11C");
+  const uncertain = core.readAddress({ ...dom, innerText: "Test Person\nExempelvägen\n11C" });
+  assert.equal(uncertain.addressReview, true);
+});
 test("Produktgrenzen und gemischte Zielländer", () => {
   assert.equal(core.issue(receiver, "post"), "");
   assert.ok(core.issue({ ...receiver, country: "FR" }, "dhl"));

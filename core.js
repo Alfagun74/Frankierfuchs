@@ -115,15 +115,91 @@ const Versand = (() => {
     if (weight > Math.round(Number(order.kg) * 1000)) return "Das Nettogewicht der Zollpositionen überschreitet das Versandgewicht.";
     return "";
   }
+  // A slash suffix may be a letter (e.g. 41/c in Italy), not just a number.
+  const houseNumber = "\\d+[a-z]?(?:\\s?[-/]\\s?(?:\\d+[a-z]?|[a-z]))?(?:\\s[a-z])?";
+  const leadingNumber = new RegExp("^(" + houseNumber + ")(?:[, ]+(.+))?$", "i");
+  const trailingNumber = new RegExp("^(.+?)[ ,]+(" + houseNumber + ")$", "i");
+  const unitLine = /^(?:flat|apt\.?|apartment|unit|suite|floor|building|block|fabbricato|scala|interno|piano|citofono|c\/o|wohnung|etage|stiege|tür|bâtiment|batiment|étage)\b/i;
   function splitStreet(line) {
-    const rear = clean(line).match(
-      /^(.+?)[ ,]+(\d+[a-z]?(?:\s?[-/]\s?\d+[a-z]?)?(?:\s[a-z])?)$/i,
-    );
+    const value = clean(line);
+    const rear = value.match(trailingNumber);
     if (rear) return { street: rear[1], number: rear[2] };
-    const front = clean(line).match(
-      /^(\d+[a-z]?(?:[-/]\d+[a-z]?)?)[, ]+(.+)$/i,
-    );
-    return front ? { street: front[2], number: front[1] } : { street: clean(line), number: "" };
+    const front = value.match(leadingNumber);
+    return front?.[2] ? { street: front[2], number: front[1] } : { street: value, number: "" };
+  }
+  function splitAddressLines(lines) {
+    const [first = "", ...rest] = lines.map(clean).filter(Boolean);
+    let { street, number } = splitStreet(first);
+    const extra = [...rest];
+    const firstNumber = first.match(leadingNumber);
+    // Malta and similar formats put the building number and flat before the actual street.
+    if (rest.length && firstNumber?.[2] && unitLine.test(firstNumber[2])) {
+      const next = splitStreet(rest[0]);
+      if (!next.number && !unitLine.test(rest[0])) {
+        street = rest[0];
+        number = firstNumber[1];
+        extra.splice(0, 1, firstNumber[2]);
+      } else if (next.number && !unitLine.test(rest[0])) {
+        ({ street, number } = next);
+        extra.splice(0, 1, first);
+      }
+    } else if (!number && rest.length) {
+      // A street can be followed by "41/c Fabbricato A" or just "11C".
+      const numberLine = rest[0].match(leadingNumber);
+      if (numberLine && (!numberLine[2] || unitLine.test(numberLine[2]))) {
+        number = numberLine[1];
+        extra.splice(0, 1, ...(numberLine[2] ? [numberLine[2]] : []));
+      }
+      // Otherwise retain the lines as entered instead of guessing that a
+      // building, apartment or intercom name is the actual street.
+    }
+    return { street, number, extra: extra.join(", ") };
+  }
+  // Recover visible address lines between the name and postal locality.
+  // This also catches an Etsy markup change or a third address line.
+  function visibleStreetLines(raw, name, zip, city, region) {
+    const normal = (value) => clean(value).replace(/\s+/g, " ").toLocaleLowerCase();
+    const lines = String(raw ?? "").split(/\r?\n/).map(clean).filter(Boolean);
+    const start = lines.findIndex(line => normal(line) === normal(name));
+    if (start < 0 || !clean(name) || !clean(city)) return null;
+    const locality = new Set([
+      [zip, city, region], [city, region, zip], [city, zip, region],
+      [city, zip], [zip, city], [city, region], [city],
+    ].map(parts => normal(parts.filter(Boolean).join(" "))));
+    const candidates = lines.map((line, i) => ({ line: normal(line), i }))
+      .filter(({ line, i }) => i > start && locality.has(line));
+    const withZip = clean(zip) && candidates.find(({ line }) => line.includes(normal(zip)));
+    const stop = (withZip || candidates[0])?.i;
+    let boundary = stop;
+    if (boundary > start + 1 && clean(zip) && normal(lines[boundary - 1]) === normal(zip)) boundary--;
+    return boundary > start + 1 ? lines.slice(start + 1, boundary) : null;
+  }
+  function readAddress(addr) {
+    const field = (c) => clean(addr?.querySelector(c)?.textContent);
+    const rawCountry = field(".country-name");
+    const name = field(".name");
+    const zip = field(".zip,.postal-code");
+    const city = field(".city,.locality");
+    const region = field(".state,.province,.administrative-area");
+    const raw = addr?.innerText.trim() || addr?.textContent.trim() || "";
+    const structured = [...(addr?.querySelectorAll(".first-line,.second-line,.third-line,.fourth-line") || [])]
+      .flatMap(node => (node.innerText || node.textContent).split(/\r?\n/)).map(clean).filter(Boolean);
+    const visible = visibleStreetLines(raw, name, zip, city, region);
+    // Never discard a structured street line when the rendered text disagrees.
+    const normalize = value => value.replace(/\s+/g, " ").trim().toLocaleLowerCase();
+    const compatible = visible && structured.every(line => normalize(visible.join(" ")).includes(normalize(line)));
+    const lines = compatible ? visible : structured;
+    const parts = splitAddressLines(lines);
+    return {
+      name,
+      ...parts,
+      zip,
+      city,
+      region,
+      country: country(rawCountry),
+      raw,
+      addressReview: !compatible || lines.length !== 1 || !parts.number,
+    };
   }
   const known = new Set(
     "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW"
@@ -316,6 +392,9 @@ const Versand = (() => {
     needsCustoms,
     country,
     splitStreet,
+    splitAddressLines,
+    visibleStreetLines,
+    readAddress,
     issue,
     senderIssue,
     fileData,

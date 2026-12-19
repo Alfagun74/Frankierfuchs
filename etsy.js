@@ -39,25 +39,9 @@
   }
   function read(row) {
     const addr = row.querySelector(".address");
-    const field = (c) => Versand.clean(addr?.querySelector(c)?.textContent);
-    const rawCountry = field(".country-name");
-    const street1 = field(".first-line");
-    const street2 = field(".second-line");
-    let street = Versand.splitStreet(street1), extra = street2;
-    if (!street.number && street2 && Versand.splitStreet(street2).number) {
-      street = Versand.splitStreet(street2);
-      extra = street1;
-    }
     return {
       id: orderId(row),
-      name: field(".name"),
-      ...street,
-      extra,
-      zip: field(".zip,.postal-code"),
-      city: field(".city,.locality"),
-      region: field(".state,.province,.administrative-area"),
-      country: Versand.country(rawCountry),
-      raw: addr?.innerText.trim() || addr?.textContent.trim() || "",
+      ...Versand.readAddress(addr),
       email: buyerEmail(row),
       kg: "",
     };
@@ -122,6 +106,11 @@
     for (const o of orders) {
       const group = make("fieldset");
       group.append(make("legend", "Bestellung #" + o.id), make("pre", o.raw));
+      if (o.addressReview || o.extra || !o.number || (kind === "gk" && !o.zip)) {
+        const notice = make("p", "Bitte alle Adresszeilen mit dem Etsy-Original vergleichen: Straße, Hausnummer, Adresszusatz (z. B. Klingel, Wohnung) und PLZ. Eine leere Hausnummer nur bestätigen, wenn die Anschrift tatsächlich keine hat.");
+        notice.setAttribute("role", "note");
+        group.append(notice);
+      }
       const data = {};
       for (
         const field of [...Versand.fields, ...(kind === "gk" ? ["kg", "email"] : [])]
@@ -133,7 +122,21 @@
         group.append(label);
         data[field] = input;
       }
-      if (kind === "gk") customsInputs(group, data, o);
+      if (kind === "gk") {
+        const confirmation = make("label"), noNumber = make("input");
+        noNumber.type = "checkbox";
+        confirmation.append(noNumber, document.createTextNode(" Diese Anschrift hat tatsächlich keine Hausnummer."));
+        const updateConfirmation = () => {
+          const missing = !data.number.value.trim();
+          confirmation.style.display = missing ? "flex" : "none";
+          noNumber.required = missing;
+          if (!missing) noNumber.checked = false;
+        };
+        data.number.addEventListener("input", updateConfirmation);
+        group.append(confirmation);
+        updateConfirmation();
+        customsInputs(group, data, o);
+      }
       entries.push(data);
       form.append(group);
     }
@@ -192,7 +195,7 @@
         return;
       }
       if (edit || orders.some((o) => Versand.issue(o, kind) ||
-        (kind === "gk" && (!o.email || Versand.needsCustoms(o.country))))) {
+        (kind === "gk" && (o.addressReview || o.extra || !o.number || !o.zip || !o.email || Versand.needsCustoms(o.country))))) {
         review(kind, orders);
       } else await send(kind, orders);
     } catch (e) {
