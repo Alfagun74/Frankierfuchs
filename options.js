@@ -2,10 +2,15 @@
 (async () => {
   const form = document.querySelector("form"), output = document.getElementById("status");
   const settings = await browser.storage.local.get(Versand.settings);
-  for (const [key, value] of Object.entries(settings)) form.elements.namedItem(key).value = value;
+  for (const [key, value] of Object.entries(settings)) {
+    const field = form.elements.namedItem(key);
+    if (field.type === "checkbox") field.checked = value === true;
+    else field.value = value;
+  }
   form.onsubmit = async (e) => {
     e.preventDefault();
     const values = Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, v.trim()]));
+    values.gkPremium = form.elements.namedItem("gkPremium").checked;
     values.kg = values.kg.replace(",", ".");
     if (
       values.kg && Versand.issue({ name: "x", street: "x", city: "x", country: "FR", kg: values.kg }, "gk")
@@ -46,7 +51,7 @@
         ];
       }).flat()),
       kg: "0.110", email: "empfang@example.org",
-    }], { name: "Beispielhandel", extra: "Abteilung Versand", street: "Musterweg", number: "12", zip: "10115", city: "Berlin", email: "versand@example.org", phone: "+49305550100", billingNumber: "22222222226601" });
+    }], { name: "Beispielhandel", extra: "Abteilung Versand", street: "Musterweg", number: "12", zip: "10115", city: "Berlin", email: "versand@example.org", phone: "+49305550100", billingNumber: "22222222226601", gkPremium: form.elements.namedItem("gkPremium").checked });
     const url = URL.createObjectURL(new Blob([bytes], { type: "text/csv" }));
     const a = document.createElement("a");
     a.href = url;

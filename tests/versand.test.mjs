@@ -25,14 +25,14 @@ const receiver = {
   country: "DE",
   kg: "",
 };
-function runtime() {
+function runtime(saved = {}) {
   let onMessage, onClose, tabId = 10;
   const updates = [];
   const browser = {
     runtime: { onMessage: { addListener: (f) => onMessage = f } },
     browserAction: { onClicked: { addListener() {} } },
     storage: {
-      local: { get: async (defaults) => ({ ...defaults, ...sender }) },
+      local: { get: async (defaults) => ({ ...defaults, ...sender, ...saved }) },
     },
     tabs: {
       onRemoved: { addListener: (f) => onClose = f },
@@ -118,7 +118,7 @@ test("CSV erhält Null, Umlaute, Anführungszeichen und Versandprodukt", () => {
   assert.equal(data.AbsenderPLZ, sender.zip);
   assert.equal(data.AbsenderOrt, sender.city);
   assert.equal(data.AbsenderLandISO2, "DE");
-  assert.equal(data.Produktkennung, "V66WPI");
+  assert.equal(data.Produktkennung, "V66WPI.V66PREM");
   assert.equal(data.Abrechnungsnummer, "");
   assert.match(core.senderIssue(sender, "gk"), /Abrechnungsnummer/);
   assert.match(core.senderIssue({ ...sender, billingNumber: "01234567890101" }, "gk"), /Abrechnungsnummer/);
@@ -133,9 +133,31 @@ test("CSV erhält Null, Umlaute, Anführungszeichen und Versandprodukt", () => {
   assert.ok(batch[2].startsWith("002;Zoë;"));
   assert.ok(batch[1].includes(";FR;0.110;"));
   assert.ok(batch[2].includes(";BE;0.245;"));
-  assert.ok(batch.slice(1).every(line => line.includes(";V66WPI;012345678966AB;")));
+  assert.ok(batch.slice(1).every(line => line.includes(";V66WPI.V66PREM;012345678966AB;")));
   assert.match(core.senderIssue({ ...sender, phone: "" }, "gk"), /Telefon/);
   assert.equal(gk.split("\r\n")[0], core.gkHeader.join(";"));
+});
+test("Warenpost International: Premium standardmäßig aktiv, explizit abschaltbar", async () => {
+  assert.equal(core.settings.gkPremium, true);
+  const order = { ...receiver, country: "FR", kg: "0.110" };
+  const etsy = { url: "https://www.etsy.com/your/orders/sold", tab: { id: 2 }, frameId: 0 };
+  const product = (bytes) => {
+    const [header, ...rows] = new TextDecoder().decode(bytes).trimEnd().split("\r\n");
+    const index = header.split(";").indexOf("Produktkennung");
+    return rows.map(row => row.split(";")[index]);
+  };
+  for (const [saved, expected] of [
+    [{}, "V66WPI.V66PREM"],
+    [{ gkPremium: true }, "V66WPI.V66PREM"],
+    [{ gkPremium: false }, "V66WPI"],
+  ]) {
+    const r = runtime({ billingNumber: "012345678966AB", ...saved });
+    const orders = [order, { ...order, id: "10002", country: "IT" }];
+    assert.equal(await r.message({ type: "start", kind: "gk", orders }, etsy), true);
+    const job = await r.message({ type: "job" }, { url: core.targets.gk.url, tab: { id: 11 }, frameId: 0 });
+    assert.deepEqual(product(core.fileData(job.kind, job.orders, job.s)), [expected, expected]);
+    assert.deepEqual(product(core.fileData("gk", [order], { ...sender, billingSource: "template", ...saved })), [expected]);
+  }
 });
 test("Zollangaben für Großbritannien und leere Zollspalten für Frankreich", () => {
   const gb = {

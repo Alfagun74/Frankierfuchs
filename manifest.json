@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Frankierfuchs für Etsy",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Lieferanschriften und Käufer-E-Mail in Etsy anzeigen und ausgewählte Bestellungen zum Versand vorbereiten.",
   "browser_specific_settings": {
     "gecko": {
