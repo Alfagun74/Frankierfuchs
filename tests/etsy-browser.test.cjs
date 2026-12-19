@@ -11,7 +11,7 @@ let browser;
 before(async () => { browser = await firefox.launch({ headless: true }); });
 after(async () => { await browser?.close(); });
 
-async function etsyPage(rows) {
+async function etsyPage(rows, ai = null) {
   const page = await browser.newPage();
   const url = "https://www.etsy.com/de/your/orders/sold/new";
   const markup = rows.map((row, i) => {
@@ -25,7 +25,7 @@ async function etsyPage(rows) {
   await page.route("https://www.etsy.com/**", route => route.fulfill({ contentType: "text/html; charset=utf-8", body: '<section class="order-group-list">' + markup + '</section>' }));
   await page.goto(url);
   await page.addScriptTag({ content: code("core.js") });
-  await page.evaluate(() => {
+  await page.evaluate(ai => {
     window.messages = [];
     window.browser = {
       storage: { local: { get: async defaults => ({
@@ -33,9 +33,10 @@ async function etsyPage(rows) {
         zip: "12345", city: "Berlin", email: "test@example.org", phone: "+49123456789",
         kg: "0.200", billingNumber: "01234567896601",
       }) } },
-      runtime: { sendMessage: async msg => { window.messages.push(msg); return true; } },
+      runtime: { sendMessage: async msg => { window.messages.push(msg); if (msg.type === "aiStatus") return ai?.config || {}; if (msg.type === "aiCheck") return ai?.result || null; return true; } },
     };
-  });
+  }, ai);
+  await page.addStyleTag({ content: code("etsy.css") });
   await page.addScriptTag({ content: code("etsy.js") });
   await page.locator('[data-alkan-versand="row"]').first().waitFor();
   return page;
@@ -143,13 +144,57 @@ test("Premium-Einstellungen: alte Installation erhält ON, OFF wird als Boolean 
         set: async values => { window.saved = values; },
       } } };
     });
+    await page.addScriptTag({ content: code("address-ai.js") });
     await page.addScriptTag({ content: code("options.js") });
     const checkbox = page.locator('input[name="gkPremium"]');
     await page.locator('input[name="template"]').waitFor();
     assert.equal(await checkbox.isChecked(), true);
+    assert.equal(await page.locator('input[name="aiEnabled"]').isChecked(), false);
     await checkbox.uncheck();
     await page.getByRole("button", {name: "Speichern", exact: true}).click();
     await page.waitForFunction(() => window.saved.gkPremium === false);
     assert.equal(await page.evaluate(() => typeof window.saved.gkPremium), "boolean");
+  } finally { await page.close(); }
+});
+
+test("KI-Vorschlag wird nicht automatisch übernommen und verlangt neue Bestätigung", async () => {
+  const page = await etsyPage([{ lines: ["Via Esempio 12", "Scala A"] }], {
+    config: { enabled: true, mode: "suspicious" },
+    result: { status: "review", reason: "Aufteilung prüfen", suggestion: {street: "Via Esempio", number: "12", extra: "A Scala"} },
+  });
+  try {
+    await open(page);
+    const dialog = page.locator("dialog[open]");
+    const apply = dialog.getByRole("button", { name: "Vorschlag übernehmen" });
+    await apply.waitFor();
+    assert.equal(await dialog.getByLabel("Adresszusatz", {exact: true}).inputValue(), "Scala A");
+    await addressApproval(dialog).check();
+    await apply.click();
+    assert.equal(await dialog.getByLabel("Adresszusatz", {exact: true}).inputValue(), "A Scala");
+    assert.equal(await addressApproval(dialog).isChecked(), false);
+    await submit(dialog).click();
+    await notSent(page);
+    await addressApproval(dialog).check();
+    await submit(dialog).click();
+    assert.equal((await sent(page)).orders[0].addressReviewed, true);
+    const request = await page.evaluate(() => window.messages.find(m => m.type === "aiCheck"));
+    assert.equal(request.order.raw, undefined);
+    assert.equal(request.order.email, undefined);
+    assert.equal(request.order.id, undefined);
+  } finally { await page.close(); }
+});
+test("KI-Ausfall im Alle-Modus: eindeutige Anschrift bleibt manuell versendbar", async () => {
+  const page = await etsyPage([{ lines: ["Rue Exemple 7"] }], {
+    config: { enabled: true, mode: "all" }, result: {status: "unavailable", reason: "Zeitlimit"},
+  });
+  try {
+    await open(page);
+    const dialog = page.locator("dialog[open]");
+    await dialog.getByText(/KI nicht verfügbar: Zeitlimit/).waitFor();
+    await submit(dialog).click();
+    await notSent(page);
+    await addressApproval(dialog).check();
+    await submit(dialog).click();
+    assert.equal((await sent(page)).orders[0].number, "7");
   } finally { await page.close(); }
 });

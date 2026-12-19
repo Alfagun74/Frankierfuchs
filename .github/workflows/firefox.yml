@@ -23,7 +23,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 22
-      - run: node --test tests/versand.test.mjs
+      - run: node --test tests/versand.test.mjs tests/address-ai.test.mjs
       - name: Test Etsy address review in Firefox
         run: |
           npm install --no-save --package-lock=false playwright@1.62.1
@@ -32,7 +32,7 @@ jobs:
       - name: Prepare extension
         run: |
           mkdir extension
-          cp manifest.json core.js background.js etsy.js etsy.css carrier.js options.html options.js extension/
+          cp manifest.json core.js address-ai.js background.js etsy.js etsy.css carrier.js options.html options.css options.js extension/
           cp -r icons extension/
           node --input-type=module <<'JS'
           import { readFileSync, writeFileSync } from "node:fs";

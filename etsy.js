@@ -63,6 +63,7 @@
     const d = make("dialog");
     d.setAttribute(ui, "dialog");
     d.append(
+      make("h2", "Versand prüfen"),
       make("p", text),
       btn("Schließen", () => close(d)),
       btn(
@@ -97,47 +98,83 @@
       details.append(item);
     }
     group.append(details);
+    return details;
   }
-  function review(kind, orders) {
+  function review(kind, orders, ai) {
     const d = make("dialog");
     d.setAttribute(ui, "dialog");
-    d.append(make("h2", Versand.targets[kind].label));
-    const form = make("form"), entries = [];
+    d.setAttribute("aria-labelledby", "ff-review-title");
+    const header = make("header");
+    const brand = make("div", "Frankierfuchs · " + Versand.targets[kind].label);
+    brand.className = "ff-brand";
+    const title = make("h2", "Versand vorbereiten");
+    title.id = "ff-review-title";
+    const subtitle = make("p", "Vergleiche die Etsy-Anschrift mit den Daten für das Versandetikett.");
+    const dismiss = btn("×", () => close(d));
+    dismiss.className = "ff-close";
+    dismiss.setAttribute("aria-label", "Schließen");
+    header.append(brand, title, subtitle, dismiss);
+    const form = make("form"), entries = [], checks = [];
+    const body = make("div");
+    body.className = "ff-body";
+    const counter = make("span");
+    counter.setAttribute("role", "status");
+    const updateCount = () => {
+      const remaining = entries.filter(({reviewed, noNumber, noZip, notice}) =>
+        (reviewed.required && !reviewed.checked) || (noNumber.required && !noNumber.checked) ||
+        (noZip.required && !noZip.checked) || notice.dataset.invalid === "true").length;
+      counter.textContent = remaining ? remaining + " von " + orders.length + " noch zu prüfen" :
+        orders.length + (orders.length === 1 ? " Bestellung bereit" : " Bestellungen bereit");
+      counter.className = remaining ? "ff-pending" : "ff-ready";
+    };
     for (const o of orders) {
       const group = make("fieldset");
-      group.append(make("legend", "Bestellung #" + o.id), make("pre", o.raw));
-      if (Versand.needsAddressReview(o)) {
-        const notice = make("p", "Bitte alle Adresszeilen mit dem Etsy-Original vergleichen: Straße, Hausnummer, Adresszusatz (z. B. Klingel, Wohnung) und PLZ. Eine leere Hausnummer nur bestätigen, wenn die Anschrift tatsächlich keine hat.");
-        notice.setAttribute("role", "note");
-        group.append(notice);
-      }
+      group.className = "ff-order";
+      group.append(make("legend", "Bestellung #" + o.id));
+      const layout = make("div"), original = make("div"), editable = make("div");
+      layout.className = "ff-compare";
+      original.className = "ff-original";
+      editable.className = "ff-fields";
+      original.append(make("h3", "Original bei Etsy"), make("pre", o.raw || "Keine Anschrift gefunden."));
+      const heading = make("h3", "Daten für das Etikett");
+      heading.className = "ff-wide";
+      editable.append(heading);
       const data = {};
-      for (
-        const field of [...Versand.fields, ...(kind === "gk" ? ["kg", "email"] : [])]
-      ) {
+      for (const field of [...Versand.fields, ...(kind === "gk" ? ["kg", "email"] : [])]) {
         const label = make("label", labels[field]), input = make("input");
-        input.value = o[field];
-        if (field === "kg") input.placeholder = "z. B. 0,110";
+        input.value = o[field] || "";
+        if (field === "kg") { input.placeholder = "z. B. 0,110"; input.inputMode = "decimal"; }
+        if (["name", "extra", "email"].includes(field)) label.className = "ff-wide";
+        input.autocomplete = "off";
         label.append(input);
-        group.append(label);
+        editable.append(label);
         data[field] = input;
       }
+      layout.append(original, editable);
+      group.append(layout);
+      const notice = make("p");
+      notice.className = "ff-notice";
+      notice.setAttribute("role", "status");
+      group.append(notice);
       const approval = make("label"), reviewed = make("input");
+      approval.className = "ff-check";
       reviewed.type = "checkbox";
       approval.append(reviewed, document.createTextNode(" Ich habe Straße, Hausnummer, Adresszusatz, PLZ, Ort und Land mit dem Etsy-Original verglichen."));
       group.append(approval);
       const noNumber = make("input"), noZip = make("input");
+      let customs;
       if (kind === "gk") {
         for (const [checkbox, field, text] of [
           [noNumber, "number", " Diese Anschrift hat tatsächlich keine Hausnummer."],
           [noZip, "zip", " Diese Anschrift hat tatsächlich keine Postleitzahl."],
         ]) {
           const label = make("label");
+          label.className = "ff-check";
           checkbox.type = "checkbox";
           label.append(checkbox, document.createTextNode(text));
           const update = () => {
             const missing = !data[field].value.trim();
-            label.style.display = missing ? "flex" : "none";
+            label.hidden = !missing;
             checkbox.required = missing;
             if (!missing) checkbox.checked = false;
           };
@@ -145,46 +182,127 @@
           group.append(label);
           update();
         }
-        customsInputs(group, data, o);
+        customs = customsInputs(group, data, o);
       }
-      // A complex address must be explicitly reviewed. Changing address
-      // fields after that confirmation invalidates it.
-      const updateApproval = () => {
+      const entry = { data, reviewed, noNumber, noZip, notice, forceReview: ai.enabled && ai.mode === "all" };
+      entries.push(entry);
+      const current = () => {
         const a = { ...o };
-        for (const key of Versand.fields) a[key] = data[key].value.trim();
+        for (const [key, input] of Object.entries(data)) a[key] = input.value.trim();
         a.country = Versand.country(a.country);
-        const required = Versand.needsAddressReview(o) || Versand.needsAddressReview(a);
-        approval.style.display = required ? "flex" : "none";
-        reviewed.required = required;
-        reviewed.checked = false;
+        a.kg = a.kg.replace(",", ".");
+        if (kind === "gk" && (Versand.needsCustoms(a.country) || Versand.customsFields.some(key => a[key]))) {
+          a.ZollSendungsart = "COMMERCIAL_GOODS";
+          a.ZollWaehrung = a.ZollWaehrung.toUpperCase();
+          for (let n = 1; n <= Versand.customsPositions; n++) {
+            const key = "ZollUrsprungsland" + n;
+            a[key] = Versand.country(a[key]);
+          }
+        }
+        return a;
       };
-      for (const key of Versand.fields) data[key].addEventListener("input", updateApproval);
+      const updateApproval = (reset = true) => {
+        const a = current();
+        const required = entry.forceReview || Versand.needsAddressReview(o) || Versand.needsAddressReview(a);
+        approval.hidden = !required;
+        reviewed.required = required;
+        if (reset) reviewed.checked = false;
+        const problem = Versand.issue(a, kind) || (kind === "gk" && Versand.customsIssue(a));
+        notice.dataset.invalid = String(!!problem);
+        notice.hidden = !problem && !required;
+        notice.textContent = problem || "Anschrift genau vergleichen. Kein Adresszusatz und keine Hausnummer darf verloren gehen.";
+        updateCount();
+      };
+      for (const key of Versand.fields) data[key].addEventListener("input", () => updateApproval());
+      for (const key of ["kg", "email", ...Versand.customsFields]) data[key]?.addEventListener("input", () => updateApproval(false));
+      data.country.addEventListener("input", () => {
+        if (customs && Versand.needsCustoms(Versand.country(data.country.value))) customs.open = true;
+      });
+      group.addEventListener("change", updateCount);
       updateApproval();
-      entries.push({ data, reviewed, noNumber, noZip });
-      form.append(group);
+
+      if (ai.enabled) {
+        const section = make("section"), aiTitle = make("h3", "KI-Adresscheck");
+        section.className = "ff-ai";
+        const status = make("p", "Optionale Strukturprüfung; kein Zustellbarkeitsnachweis.");
+        status.setAttribute("role", "status");
+        const proposal = make("div"), check = btn("KI prüfen", e => { if (e.isTrusted) run(); });
+        check.className = "ff-secondary";
+        let revision = 0;
+        for (const f of Versand.fields) data[f].addEventListener("input", () => { revision++; proposal.replaceChildren(); });
+        async function run() {
+          if (check.disabled || !d.open) return;
+          check.disabled = true;
+          proposal.replaceChildren();
+          status.textContent = "Adresse wird geprüft …";
+          const snapshot = current(), before = revision;
+          try {
+            const { name, street, number, extra, zip, city, region, country, streetLines } = snapshot;
+            const result = await browser.runtime.sendMessage({ type: "aiCheck",
+              order: { name, street, number, extra, zip, city, region, country, streetLines } });
+            if (!d.open) return;
+            if (!result || !["ok", "review", "unavailable"].includes(result.status)) throw Error();
+            status.textContent = (result.status === "ok" ? "Keine strukturelle Auffälligkeit: " :
+              result.status === "review" ? "Bitte prüfen: " : "KI nicht verfügbar: ") + result.reason;
+            if (result.status === "review") {
+              entry.forceReview = true;
+              updateApproval();
+            }
+            if (result.suggestion && before === revision) {
+              const suggestion = result.suggestion;
+              proposal.className = "ff-proposal";
+              proposal.append(make("strong", "Vorschlag – noch nicht übernommen"));
+              for (const f of ["street", "number", "extra"]) {
+                proposal.append(make("p", labels[f] + ": " + (suggestion[f] || "—")));
+              }
+              const apply = btn("Vorschlag übernehmen", e => {
+                if (!e.isTrusted || before !== revision) return;
+                entry.forceReview = true;
+                for (const f of ["street", "number", "extra"]) data[f].value = suggestion[f];
+                for (const f of ["street", "number", "extra"]) data[f].dispatchEvent(new Event("input", { bubbles: true }));
+                status.textContent = "Vorschlag übernommen. Bitte die Anschrift erneut mit Etsy vergleichen.";
+                proposal.replaceChildren();
+              });
+              apply.className = "ff-primary";
+              proposal.append(apply);
+            }
+          } catch { status.textContent = "KI nicht erreichbar. Bitte manuell prüfen."; }
+          finally { check.disabled = false; check.textContent = "Erneut prüfen"; }
+        }
+        section.append(aiTitle, status, proposal, check);
+        original.append(section);
+        if (ai.mode === "all" || Versand.needsAddressReview(o)) checks.push(run);
+      }
+      body.append(group);
     }
     const error = make("p");
+    error.className = "ff-error";
     error.setAttribute("role", "alert");
+    error.hidden = true;
+    const footer = make("footer"), actions = make("div");
     const go = make("button", "Zum Versandportal");
     go.type = "submit";
-    form.append(error, go, btn("Abbrechen", () => close(d)));
+    go.className = "ff-primary";
+    actions.className = "ff-footer-actions";
+    actions.append(btn("Abbrechen", () => close(d)), go);
+    footer.append(error, counter, actions);
+    form.append(body, footer);
     form.onsubmit = async (e) => {
       e.preventDefault();
       go.disabled = true;
+      error.hidden = true;
       try {
         const edited = orders.map((o, i) => {
           const a = { ...o };
-          const { data, reviewed, noNumber, noZip } = entries[i];
-          for (const [k, input] of Object.entries(data)) {
-            a[k] = input.value.trim();
-          }
+          const { data, reviewed, noNumber, noZip, forceReview } = entries[i];
+          for (const [k, input] of Object.entries(data)) a[k] = input.value.trim();
           a.country = Versand.country(a.country);
           a.kg = a.kg.replace(",", ".");
           a.addressReviewed = reviewed.checked;
-          a.addressReview = Versand.needsAddressReview(o) || Versand.needsAddressReview(a);
+          a.addressReview = forceReview || Versand.needsAddressReview(o) || Versand.needsAddressReview(a);
           a.noNumberConfirmed = noNumber.checked;
           a.noZipConfirmed = noZip.checked;
-          const approvalError = Versand.addressApprovalIssue(a, kind);
+          const approvalError = Versand.issue(a, kind) || Versand.addressApprovalIssue(a, kind);
           if (approvalError) throw Error("#" + a.id + " · " + approvalError);
           if (kind === "gk" && (Versand.needsCustoms(a.country) || Versand.customsFields.some((key) => a[key]))) {
             a.ZollSendungsart = "COMMERCIAL_GOODS";
@@ -193,6 +311,8 @@
               const key = "ZollUrsprungsland" + n;
               a[key] = Versand.country(a[key]);
             }
+            const customsError = Versand.customsIssue(a);
+            if (customsError) throw Error("#" + a.id + " · " + customsError);
           }
           return a;
         });
@@ -200,21 +320,24 @@
         close(d);
       } catch (e) {
         error.textContent = e.message;
+        error.hidden = false;
         go.disabled = false;
       }
     };
     d.addEventListener("close", () => d.remove());
-    d.append(form);
+    d.append(header, form);
     document.body.append(d);
+    updateCount();
     d.showModal();
+    // Sequential checks avoid overwhelming a local model or cloud quota.
+    (async () => { for (const run of checks) { if (!d.open) break; await run(); } })();
   }
   async function launch(kind, rows, edit) {
-    if (busy || !ordersRoute.test(location.pathname)) return;
+    if (busy || document.querySelector('dialog[data-alkan-versand][open]') || !ordersRoute.test(location.pathname)) return;
     busy = true;
     try {
-      if (!rows.length) {
-        throw Error("Bitte links an der Bestellung ein Etsy-Häkchen setzen.");
-      }
+      if (!rows.length) throw Error("Bitte links an der Bestellung ein Etsy-Häkchen setzen.");
+      if (rows.length > 100) throw Error("Bitte maximal 100 Bestellungen auswählen.");
       const orders = rows.map(read);
       const s = await browser.storage.local.get(Versand.settings);
       if (kind === "gk") { for (const order of orders) order.kg = s.kg; }
@@ -224,9 +347,11 @@
         message(senderError);
         return;
       }
-      if (edit || orders.some((o) => Versand.issue(o, kind) || Versand.needsAddressReview(o) ||
+      let ai = {};
+      try { ai = await browser.runtime.sendMessage({ type: "aiStatus" }) || {}; } catch {}
+      if (edit || (ai.enabled && ai.mode === "all") || orders.some((o) => Versand.issue(o, kind) || Versand.needsAddressReview(o) ||
         (kind === "gk" && (!o.email || Versand.needsCustoms(o.country))))) {
-        review(kind, orders);
+        review(kind, orders, ai);
       } else await send(kind, orders);
     } catch (e) {
       message(e.message);

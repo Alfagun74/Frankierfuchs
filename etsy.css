@@ -1,13 +1,50 @@
-[data-alkan-versand]{font:13px/1.45 system-ui,sans-serif;color:#27231e}
-[data-alkan-versand=row]{margin:6px 0 4px}
-[data-alkan-versand=toolbar]{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;margin:8px 0;background:#f6f4ef;border:1px solid #d9d4c9;border-radius:8px}
-.alkan-buttons{display:inline-flex;flex-wrap:wrap;gap:4px;margin:4px 0}
-[data-alkan-versand] button{border:1px solid #b9b1a1;border-radius:6px;background:white;color:#342f27;padding:4px 9px;font:inherit;cursor:pointer}
-[data-alkan-versand] button:hover{background:#f5ebd6}
-dialog[data-alkan-versand]{width:min(560px,90vw);max-height:80vh;overflow:auto;border:1px solid #888;border-radius:12px;padding:20px;background:white}
-dialog[data-alkan-versand]::backdrop{background:#28232166}
-dialog[data-alkan-versand] fieldset{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0;padding:12px}
-dialog[data-alkan-versand] label{display:grid;gap:3px}
-dialog[data-alkan-versand] pre{grid-column:1/-1;white-space:pre-wrap}
-dialog[data-alkan-versand] input{min-width:0;padding:5px}
-dialog[data-alkan-versand] [role=alert]{color:#902510}[data-alkan-versand=email]{display:block;font:inherit;color:inherit;overflow-wrap:anywhere}
+[data-alkan-versand]{font:13px/1.5 system-ui,sans-serif;color:#252621;--ff-accent:#a34518;--ff-line:#dddcd4;--ff-bg:#f7f6f1}
+[data-alkan-versand=row]{margin:8px 0 4px}
+[data-alkan-versand=toolbar]{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:13px 15px;margin:12px 0;background:var(--ff-bg);border:1px solid var(--ff-line);border-radius:12px;box-shadow:0 2px 6px #2824190a}
+[data-alkan-versand] .alkan-buttons{display:inline-flex;flex-wrap:wrap;gap:5px;margin:3px 0}
+[data-alkan-versand] button{border:1px solid #d5d3c9;border-radius:8px;background:#fff;color:#2d2c26;padding:7px 11px;font:inherit;font-weight:600;cursor:pointer;line-height:1.35;transition:background .12s,border-color .12s}
+[data-alkan-versand] button:hover{background:#f8f0e5;border-color:#bc8b6a}
+[data-alkan-versand] button:focus-visible,[data-alkan-versand] input:focus-visible{outline:2px solid #a34518;outline-offset:2px}
+[data-alkan-versand] button:disabled{opacity:.55;cursor:wait}
+[data-alkan-versand] .ff-primary{background:var(--ff-accent);color:white;border-color:var(--ff-accent);padding:10px 15px}
+[data-alkan-versand] .ff-primary:hover{background:#873710;color:white}
+dialog[data-alkan-versand]{box-sizing:border-box;width:min(940px,94vw);max-width:94vw;max-height:92vh;max-height:92dvh;overflow:auto;border:1px solid var(--ff-line);border-radius:18px;padding:24px;background:white;color:#252621;box-shadow:0 20px 70px #17171150}
+dialog[data-alkan-versand]:has(.ff-body){padding:0;overflow:hidden}
+dialog[data-alkan-versand]::backdrop{background:#17181375;backdrop-filter:blur(2px)}
+dialog[data-alkan-versand] header{position:relative;padding:22px 26px 18px;border-bottom:1px solid var(--ff-line)}
+dialog[data-alkan-versand] .ff-brand{font-size:12px;color:var(--ff-accent);font-weight:700}
+dialog[data-alkan-versand] h2{font:700 25px/1.2 system-ui;margin:6px 0 5px;color:#252621}
+dialog[data-alkan-versand] h3{font:650 13px/1.4 system-ui;margin:0 0 6px;color:#45443b}
+dialog[data-alkan-versand] p{margin:5px 0;line-height:1.5}
+dialog[data-alkan-versand] .ff-close{position:absolute;top:17px;right:18px;font-size:20px;line-height:1;padding:5px 8px}
+dialog[data-alkan-versand] form{display:flex;flex-direction:column;max-height:calc(92dvh - 116px);margin:0}
+dialog[data-alkan-versand] .ff-body{overflow:auto;min-height:0;padding:16px 24px 24px;background:var(--ff-bg)}
+dialog[data-alkan-versand] .ff-order{min-width:0;border:1px solid var(--ff-line);border-radius:12px;margin:0 0 14px;padding:16px;background:white}
+dialog[data-alkan-versand] legend{font-weight:700;background:white;border:1px solid var(--ff-line);border-radius:6px;padding:3px 9px;margin-left:2px}
+dialog[data-alkan-versand] .ff-compare{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:18px;align-items:start}
+dialog[data-alkan-versand] .ff-original{padding:14px;background:#f7f6f2;border-radius:9px}
+dialog[data-alkan-versand] pre{font:14px/1.6 system-ui;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;color:#292a24}
+dialog[data-alkan-versand] .ff-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+dialog[data-alkan-versand] .ff-wide{grid-column:1/-1}
+dialog[data-alkan-versand] label{display:grid;gap:4px;font-size:12px;font-weight:600;min-width:0;color:#494940}
+dialog[data-alkan-versand] input:not([type=checkbox]){min-width:0;width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #cccac0;border-radius:7px;color:#262720;background:white;font:14px/1.3 system-ui}
+dialog[data-alkan-versand] input[type=checkbox]{appearance:auto;accent-color:var(--ff-accent);width:17px;height:17px;flex:0 0 17px;margin:2px 8px 0 0}
+dialog[data-alkan-versand] .ff-check{display:flex;align-items:flex-start;font-size:13px;font-weight:500;line-height:1.5;margin:10px 0}
+dialog[data-alkan-versand] [hidden]{display:none!important}
+dialog[data-alkan-versand] .ff-notice:not([hidden]){background:#fff5e0;border:1px solid #e8cf99;color:#755014;padding:10px 12px;border-radius:8px;margin:14px 0 10px}
+dialog[data-alkan-versand] .ff-notice[data-invalid=true]{background:#fff0eb;color:#922e16;border-color:#edc1b2}
+dialog[data-alkan-versand] details{margin:12px 0 0;padding:10px;border:1px solid var(--ff-line);border-radius:8px}
+dialog[data-alkan-versand] details label{margin-top:8px}
+dialog[data-alkan-versand] summary{font-weight:650;cursor:pointer}
+dialog[data-alkan-versand] .ff-ai{padding-top:12px;margin-top:12px;border-top:1px solid #d9d8d1;overflow-wrap:anywhere}
+dialog[data-alkan-versand] .ff-ai h3{color:var(--ff-accent)}
+dialog[data-alkan-versand] .ff-ai button{margin-top:8px}
+dialog[data-alkan-versand] .ff-proposal:empty{display:none}
+dialog[data-alkan-versand] .ff-proposal{margin-top:10px;background:white;border:1px solid #dcd7ca;border-radius:8px;padding:10px}
+dialog[data-alkan-versand] footer{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;border-top:1px solid var(--ff-line);padding:14px 24px;background:white}
+dialog[data-alkan-versand] .ff-footer-actions{display:flex;gap:8px;margin-left:auto}
+dialog[data-alkan-versand] .ff-error{flex-basis:100%;padding:10px;background:#fff0eb;border-radius:7px;color:#922e16;overflow-wrap:anywhere}
+dialog[data-alkan-versand] .ff-pending{color:#855b17;font-weight:700}
+dialog[data-alkan-versand] .ff-ready{color:#29653c;font-weight:700}
+[data-alkan-versand=email]{display:block;font:inherit;color:inherit;overflow-wrap:anywhere}
+@media(max-width:680px){dialog[data-alkan-versand] .ff-compare{grid-template-columns:1fr}dialog[data-alkan-versand] header,dialog[data-alkan-versand] .ff-body,dialog[data-alkan-versand] footer{padding-left:12px;padding-right:12px}dialog[data-alkan-versand] .ff-order{padding:11px}}

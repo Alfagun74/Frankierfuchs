@@ -1,14 +1,17 @@
 {
   "manifest_version": 2,
-  "name": "Frankierfuchs für Etsy",
-  "version": "1.1.4",
-  "description": "Lieferanschriften und Käufer-E-Mail in Etsy anzeigen und ausgewählte Bestellungen zum Versand vorbereiten.",
+  "name": "Frankierfuchs f\u00fcr Etsy",
+  "version": "1.2.0",
+  "description": "Lieferanschriften und K\u00e4ufer-E-Mail in Etsy anzeigen und ausgew\u00e4hlte Bestellungen zum Versand vorbereiten.",
   "browser_specific_settings": {
     "gecko": {
       "id": "portopilot@alkanlabs.de",
       "strict_min_version": "142.0",
       "data_collection_permissions": {
-        "required": ["personallyIdentifyingInfo", "financialAndPaymentInfo"]
+        "required": [
+          "personallyIdentifyingInfo",
+          "financialAndPaymentInfo"
+        ]
       }
     }
   },
@@ -18,6 +21,7 @@
   "background": {
     "scripts": [
       "core.js",
+      "address-ai.js",
       "background.js"
     ]
   },
@@ -26,7 +30,7 @@
     "open_in_tab": true
   },
   "browser_action": {
-    "default_title": "Frankierfuchs für Etsy – Einstellungen",
+    "default_title": "Frankierfuchs f\u00fcr Etsy \u2013 Einstellungen",
     "default_icon": {
       "16": "icons/frankierfuchs-16.png",
       "32": "icons/frankierfuchs-32.png",
@@ -35,9 +39,14 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://geschaeftskunden.dhl.de/vls/vc/ShipmentImport*"],
+      "matches": [
+        "https://geschaeftskunden.dhl.de/vls/vc/ShipmentImport*"
+      ],
       "all_frames": true,
-      "js": ["core.js", "carrier.js"]
+      "js": [
+        "core.js",
+        "carrier.js"
+      ]
     },
     {
       "matches": [
@@ -59,7 +68,9 @@
         "https://www.dhl.de/de/privatkunden/pakete-versenden/online-frankieren.html*",
         "https://geschaeftskunden.dhl.de/*"
       ],
-      "exclude_matches": ["https://geschaeftskunden.dhl.de/vls/vc/ShipmentImport*"],
+      "exclude_matches": [
+        "https://geschaeftskunden.dhl.de/vls/vc/ShipmentImport*"
+      ],
       "js": [
         "core.js",
         "carrier.js"
@@ -73,5 +84,9 @@
     "64": "icons/frankierfuchs-64.png",
     "96": "icons/frankierfuchs-96.png",
     "128": "icons/frankierfuchs-128.png"
-  }
+  },
+  "optional_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ]
 }

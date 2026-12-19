@@ -10,9 +10,9 @@
   box.style.cssText = "position:fixed;right:12px;" + dock + ":12px;z-index:2147483646";
   const css = document.createElement("style");
   css.textContent =
-    "section{background:#fff;color:#211e18;box-shadow:0 2px 18px #0003;border:1px solid #aaa;border-radius:10px;padding:12px 14px;max-width:330px;font:14px/1.4 system-ui}p{margin:4px 0}button{margin:4px 6px 0 0;padding:4px 8px;cursor:pointer}" +
+    "section{background:#fff;color:#252621;box-shadow:0 8px 25px #211e1833;border:1px solid #dedcd2;border-radius:13px;padding:13px 15px;max-width:min(330px,calc(100vw - 54px));font:13px/1.5 system-ui}p{margin:9px 0;padding:9px 10px;background:#f7f6f1;border-radius:8px;overflow-wrap:anywhere}button{margin:4px 6px 0 0;padding:7px 10px;border:1px solid #d8d5ca;border-radius:7px;background:#fff;color:#292a24;font:600 12px system-ui;cursor:pointer}button:hover{background:#fff2e4;border-color:#bf8b68}button:focus-visible{outline:2px solid #a34518;outline-offset:2px}" +
     ".head{display:flex;align-items:start;gap:6px;cursor:move;touch-action:none;user-select:none}" +
-    ".head strong{font-weight:600;flex:1}" +
+    ".head strong{font-weight:700;flex:1;color:#a34518}" +
     ".head .grip{color:#8a8578;user-select:none}" +
     ".head button{margin:0;padding:0 6px;font:inherit;line-height:1.4}" +
     ".collapsed p,.collapsed .actions{display:none}";

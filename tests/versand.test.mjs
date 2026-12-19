@@ -33,7 +33,7 @@ function runtime(saved = {}) {
     runtime: { onMessage: { addListener: (f) => onMessage = f } },
     browserAction: { onClicked: { addListener() {} } },
     storage: {
-      local: { get: async (defaults) => ({ ...defaults, ...sender, ...saved }) },
+      local: { get: async (defaults) => Object.fromEntries(Object.keys(defaults).map(key => [key, ({ ...defaults, ...sender, ...saved })[key]])) },
     },
     tabs: {
       onRemoved: { addListener: (f) => onClose = f },
@@ -48,7 +48,7 @@ function runtime(saved = {}) {
     Intl,
     browser,
   });
-  vm.runInContext(source("core.js") + "\n" + source("background.js"), ctx);
+  vm.runInContext(source("core.js") + "\n" + source("address-ai.js") + "\n" + source("background.js"), ctx);
   return {
     core: vm.runInContext("Versand", ctx),
     message: (m, s) => onMessage(m, s),
@@ -453,4 +453,21 @@ test("Postshop-CSV meldet unzulässige Adressen statt Daten zu verändern", () =
   ]) {
     assert.throws(() => core.fileData("post", [{ ...receiver, ...changes }], sender), error);
   }
+});
+
+test("KI-Konfiguration bleibt privat; Fremdseiten und Frames sind abgewiesen", async () => {
+  const r = runtime({ billingNumber: "012345678966AB", aiEnabled: true, aiConsent: true,
+    aiMode: "all", aiApiKey: "test-secret", aiBaseUrl: "https://api.example.test" });
+  const etsy = { url: "https://www.etsy.com/your/orders/sold", tab: { id: 2 }, frameId: 0 };
+  const ai = await r.message({type: "aiStatus"}, etsy);
+  assert.equal(ai.enabled, true);
+  assert.equal(ai.mode, "all");
+  assert.equal(ai.aiApiKey, undefined);
+  assert.equal(await r.message({type: "aiStatus"}, {...etsy, frameId: 1}), null);
+  assert.equal(await r.message({type: "aiCheck", order: {}}, {...etsy, url: "https://evil.example/your/orders/sold"}), null);
+  const order = { ...receiver, country: "FR", kg: "0.110" };
+  assert.equal(await r.message({ type: "start", kind: "gk", orders: [order] }, etsy), true);
+  const job = await r.message({ type: "job" }, { url: core.targets.gk.url, tab: { id: 11 }, frameId: 0 });
+  assert.equal(job.s.aiApiKey, undefined);
+  assert.equal(job.s.aiBaseUrl, undefined);
 });

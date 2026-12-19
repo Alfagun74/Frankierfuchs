@@ -70,7 +70,28 @@ async function start(msg, sender) {
   }
   return true;
 }
+let aiActive = 0;
+function etsySender(sender) {
+  try {
+    const u = new URL(sender.url);
+    return sender.frameId === 0 && u.origin === "https://www.etsy.com" &&
+      /\/your\/orders\/sold(?:\/|$)/.test(u.pathname);
+  } catch { return false; }
+}
+async function aiMessage(msg, sender) {
+  if (!etsySender(sender)) return null;
+  const s = await browser.storage.local.get(AddressAI.defaults);
+  if (msg.type === "aiStatus") return {
+    enabled: s.aiEnabled === true && s.aiConsent === true,
+    mode: s.aiMode === "all" ? "all" : "suspicious",
+  };
+  if (aiActive >= 2) return { status: "unavailable", reason: "Weitere Prüfung läuft. Bitte gleich erneut versuchen." };
+  aiActive++;
+  try { return await AddressAI.check(s, msg.order || {}); }
+  finally { aiActive--; }
+}
 browser.runtime.onMessage.addListener((msg, sender) => {
+  if (msg.type === "aiStatus" || msg.type === "aiCheck") return aiMessage(msg, sender);
   if (msg.type === "options") return browser.runtime.openOptionsPage();
   if (msg.type === "start") return start(msg, sender);
   const job = jobs.get(sender.tab?.id);

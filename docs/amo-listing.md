@@ -35,6 +35,8 @@ Getting started:
 
 Frankierfuchs shows the buyer's email on the order card and stores sender and template settings locally in Firefox. When you start a transfer, it sends the shipping data needed for that shipment to the selected shipping provider.
 
+Optional AI address checking is disabled by default. When you explicitly enable it and grant access to your chosen OpenAI-compatible provider, only street address lines and structured address fields are sent to that provider. Address lines may contain personal data. Separate buyer names, emails, phone numbers, order references and sender data are not included. The API key is stored locally in Firefox. AI suggestions are advisory and must be manually accepted and checked; they cannot verify deliverability.
+
 Frankierfuchs is an independent add-on from Alkan Labs.
 ```
 
@@ -70,6 +72,8 @@ So startest du:
 3. Prüfe die vorbereiteten Sendungen im Versandportal. Dort bezahlst du das Porto und druckst die Etiketten.
 
 Frankierfuchs zeigt die Käufer-E-Mail in der Bestellkarte und speichert Absender- und Vorlageneinstellungen lokal in Firefox. Wenn du eine Übergabe startest, sendet Frankierfuchs die benötigten Versanddaten an den ausgewählten Versanddienstleister.
+
+Der optionale KI-Adresscheck ist standardmäßig deaktiviert. Wenn du ihn ausdrücklich aktivierst und den Zugriff auf deinen OpenAI-kompatiblen Anbieter erlaubst, sendet Frankierfuchs nur Straßenadresszeilen und strukturierte Adressfelder an diesen Anbieter. Die Adresszeilen können personenbezogene Daten enthalten. Separate Käufernamen, E-Mail-Adressen, Telefonnummern, Bestellreferenzen und Absenderdaten werden nicht übermittelt. Der API-Schlüssel wird lokal in Firefox gespeichert. KI-Vorschläge musst du manuell übernehmen und prüfen; sie bestätigen keine Zustellbarkeit.
 
 Frankierfuchs ist ein unabhängiges Add-on von Alkan Labs.
 ```

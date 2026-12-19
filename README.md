@@ -25,14 +25,22 @@ Eine temporäre Installation endet beim Neustart von Firefox. Für eine dauerhaf
 
 ## Daten und Berechtigungen
 
-Absender und Vorlageneinstellungen liegen lokal in Firefox. Die aktive Übergabe liegt im Speicher der Erweiterung und ist an den geöffneten Versandtab gebunden. Das Schließen des Versandtabs verwirft diese Übergabe. Beim erneuten Öffnen eines Auftrags prüfe zuerst, ob er im Warenkorb oder in der Sendungsübersicht vorhanden ist. Der Adressparser läuft lokal. Zugangsdaten und API-Schlüssel werden nicht benötigt.
+Absender und Vorlageneinstellungen liegen lokal in Firefox. Die aktive Übergabe liegt im Speicher der Erweiterung und ist an den geöffneten Versandtab gebunden. Das Schließen des Versandtabs verwirft diese Übergabe. Beim erneuten Öffnen eines Auftrags prüfe zuerst, ob er im Warenkorb oder in der Sendungsübersicht vorhanden ist. Der Adressparser läuft lokal. Für den Versand selbst werden keine API-Schlüssel benötigt.
+
+## Optionaler KI-Adresscheck (ab 1.2.0)
+
+Der KI-Adresscheck ist standardmäßig **aus**. Er wird in den Einstellungen mit einem OpenAI-kompatiblen Chat-Completions-Endpunkt, Modell und gegebenenfalls API-Schlüssel eingerichtet. Beispiel: DeepSeek (`https://api.deepseek.com`, `deepseek-chat`) oder Ollama (`http://localhost:11434/v1`, ein tatsächlich installiertes Modell). Für einen lokalen Server im LAN kann die lokale Adresse verwendet werden; unverschlüsselte HTTP-Endpunkte akzeptieren keine API-Schlüssel. Externe Anbieter benötigen HTTPS. Firefox fragt beim Speichern oder Verbindungstest nach der Berechtigung für den konkreten Anbieter. Der Verbindungstest verwendet fiktive Adressdaten.
+
+Im Modus **Nur auffällige Anschriften** wird die KI bei der automatisch erforderlichen Adressprüfung gestartet. Im Modus **Alle Anschriften** öffnet sich die Prüfung auch bei eindeutigen Adressen. KI-Ergebnisse sind Hinweise, keine Zustellbarkeitsbestätigung. Eine vorgeschlagene Aufteilung von Straße, Hausnummer und Adresszusatz muss alle ursprünglichen Adressbestandteile unverändert erhalten. Übernahme und anschließende Bestätigung erfolgen manuell. Bei einem Fehler, abgelehntem API-Zugriff, Limit oder Timeout bleibt die manuelle Prüfung nutzbar.
+
+Nur die ursprünglichen Straßen-/Zusatzzeilen und strukturierten Adressfelder werden an den ausdrücklich gewählten Anbieter geschickt. Es werden keine separaten Empfängernamen, E-Mails, Telefonnummern, Bestellnummern oder Absender- und Versanddaten übermittelt; Adresszeilen selbst können dennoch personenbezogene Angaben enthalten. Prüfe die Datenschutzbedingungen des Anbieters, bevor du Kundendaten übermittelst. API-Schlüssel liegen ausschließlich im lokalen, nicht verschlüsselten Firefox-Erweiterungsspeicher und werden nicht an Versandportale weitergegeben. Mit deaktiviertem Check entstehen keine KI-Anfragen.
 
 ## Entwicklung und Tests
 
 Die Erweiterung läuft ohne Build-Schritt oder Paketinstallation. Mit Node.js ab Version 20:
 
 ```sh
-node --test tests/versand.test.mjs
+node --test tests/versand.test.mjs tests/address-ai.test.mjs
 ```
 
 Alternativ mit Deno:

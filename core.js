@@ -279,6 +279,7 @@ const Versand = (() => {
       region,
       country: country(rawCountry),
       raw,
+      streetLines: lines,
       addressReview: !compatible || lines.length !== 1 || !parts.number || ambiguous,
     };
   }
