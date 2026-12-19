@@ -42,7 +42,7 @@
     return {
       id: orderId(row),
       ...Versand.readAddress(addr),
-      email: buyerEmail(row),
+      email: addr ? buyerEmail(addr) || buyerEmail(row) : buyerEmail(row),
       kg: "",
     };
   }
@@ -106,7 +106,7 @@
     for (const o of orders) {
       const group = make("fieldset");
       group.append(make("legend", "Bestellung #" + o.id), make("pre", o.raw));
-      if (o.addressReview || o.extra || !o.number || (kind === "gk" && !o.zip)) {
+      if (Versand.needsAddressReview(o)) {
         const notice = make("p", "Bitte alle Adresszeilen mit dem Etsy-Original vergleichen: Straße, Hausnummer, Adresszusatz (z. B. Klingel, Wohnung) und PLZ. Eine leere Hausnummer nur bestätigen, wenn die Anschrift tatsächlich keine hat.");
         notice.setAttribute("role", "note");
         group.append(notice);
@@ -122,22 +122,45 @@
         group.append(label);
         data[field] = input;
       }
+      const approval = make("label"), reviewed = make("input");
+      reviewed.type = "checkbox";
+      approval.append(reviewed, document.createTextNode(" Ich habe Straße, Hausnummer, Adresszusatz, PLZ, Ort und Land mit dem Etsy-Original verglichen."));
+      group.append(approval);
+      const noNumber = make("input"), noZip = make("input");
       if (kind === "gk") {
-        const confirmation = make("label"), noNumber = make("input");
-        noNumber.type = "checkbox";
-        confirmation.append(noNumber, document.createTextNode(" Diese Anschrift hat tatsächlich keine Hausnummer."));
-        const updateConfirmation = () => {
-          const missing = !data.number.value.trim();
-          confirmation.style.display = missing ? "flex" : "none";
-          noNumber.required = missing;
-          if (!missing) noNumber.checked = false;
-        };
-        data.number.addEventListener("input", updateConfirmation);
-        group.append(confirmation);
-        updateConfirmation();
+        for (const [checkbox, field, text] of [
+          [noNumber, "number", " Diese Anschrift hat tatsächlich keine Hausnummer."],
+          [noZip, "zip", " Diese Anschrift hat tatsächlich keine Postleitzahl."],
+        ]) {
+          const label = make("label");
+          checkbox.type = "checkbox";
+          label.append(checkbox, document.createTextNode(text));
+          const update = () => {
+            const missing = !data[field].value.trim();
+            label.style.display = missing ? "flex" : "none";
+            checkbox.required = missing;
+            if (!missing) checkbox.checked = false;
+          };
+          data[field].addEventListener("input", update);
+          group.append(label);
+          update();
+        }
         customsInputs(group, data, o);
       }
-      entries.push(data);
+      // A complex address must be explicitly reviewed. Changing address
+      // fields after that confirmation invalidates it.
+      const updateApproval = () => {
+        const a = { ...o };
+        for (const key of Versand.fields) a[key] = data[key].value.trim();
+        a.country = Versand.country(a.country);
+        const required = Versand.needsAddressReview(o) || Versand.needsAddressReview(a);
+        approval.style.display = required ? "flex" : "none";
+        reviewed.required = required;
+        reviewed.checked = false;
+      };
+      for (const key of Versand.fields) data[key].addEventListener("input", updateApproval);
+      updateApproval();
+      entries.push({ data, reviewed, noNumber, noZip });
       form.append(group);
     }
     const error = make("p");
@@ -151,11 +174,18 @@
       try {
         const edited = orders.map((o, i) => {
           const a = { ...o };
-          for (const [k, input] of Object.entries(entries[i])) {
+          const { data, reviewed, noNumber, noZip } = entries[i];
+          for (const [k, input] of Object.entries(data)) {
             a[k] = input.value.trim();
           }
           a.country = Versand.country(a.country);
           a.kg = a.kg.replace(",", ".");
+          a.addressReviewed = reviewed.checked;
+          a.addressReview = Versand.needsAddressReview(o) || Versand.needsAddressReview(a);
+          a.noNumberConfirmed = noNumber.checked;
+          a.noZipConfirmed = noZip.checked;
+          const approvalError = Versand.addressApprovalIssue(a, kind);
+          if (approvalError) throw Error("#" + a.id + " · " + approvalError);
           if (kind === "gk" && (Versand.needsCustoms(a.country) || Versand.customsFields.some((key) => a[key]))) {
             a.ZollSendungsart = "COMMERCIAL_GOODS";
             a.ZollWaehrung = a.ZollWaehrung.toUpperCase();
@@ -194,8 +224,8 @@
         message(senderError);
         return;
       }
-      if (edit || orders.some((o) => Versand.issue(o, kind) ||
-        (kind === "gk" && (o.addressReview || o.extra || !o.number || !o.zip || !o.email || Versand.needsCustoms(o.country))))) {
+      if (edit || orders.some((o) => Versand.issue(o, kind) || Versand.needsAddressReview(o) ||
+        (kind === "gk" && (!o.email || Versand.needsCustoms(o.country))))) {
         review(kind, orders);
       } else await send(kind, orders);
     } catch (e) {

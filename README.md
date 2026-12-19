@@ -15,7 +15,7 @@ Eine temporäre Installation endet beim Neustart von Firefox. Für eine dauerhaf
 ## Versand vorbereiten
 
 - Klicke in der Bestellkarte auf die gewünschte Versandart. Für mehrere Bestellungen nutze die Etsy-Häkchen und die Leiste **Ausgewählte Bestellungen**.
-- Mit Umschalt-Klick öffnest du die Adressprüfung. Dort siehst du das Etsy-Original und kannst die Übernahme für diese Sendung korrigieren. Für Warenpost International erscheint die Prüfung automatisch bei mehrzeiligen Adressen, Adresszusätzen, fehlender Hausnummer/PLZ oder widersprüchlicher Etsy-Darstellung. Kontrolliere insbesondere bei separater Hausnummer oder Wohnung/Klingel alle Felder.
+- Mit Umschalt-Klick öffnest du die Adressprüfung. Dort siehst du das Etsy-Original und kannst die Übernahme für diese Sendung korrigieren. Die Prüfung erscheint automatisch bei mehrzeiligen oder mehrdeutigen Adressen, Adresszusätzen, fehlender Hausnummer/PLZ, ungewöhnlicher Postleitzahl oder widersprüchlicher Etsy-Darstellung. Solche Anschriften müssen ausdrücklich mit dem Etsy-Original abgeglichen und bestätigt werden; Änderungen danach setzen die Bestätigung zurück. Fehlt bei Warenpost International tatsächlich eine Hausnummer oder Postleitzahl, bestätige das separat. Der Hintergrundprozess blockiert unbestätigte Importe. Eindeutige Ein-Zeilen-Adressen bleiben per Klick versendbar.
 - **Warensendung** öffnet den Post-Shop. Melde dich dort an, falls noch keine Sitzung besteht. Frankierfuchs öffnet danach die Warensendung bis 1.000 g und lädt die Internetmarke-Adress-CSV im Adressdialog hoch. Der Absender stammt aus den Frankierfuchs-Einstellungen. Prüfe die Adressen in der Importvorschau. Über **CSV speichern** kannst du die Datei auch separat herunterladen.
 - **Päckchen S** übergibt bis zu 100 deutsche Hausanschriften als Sammelimport an die DHL-Onlinefrankierung. Der Produktcode ist `PAECKS.DEU`.
 - **Warenpost International** öffnet das Geschäftskundenportal und verwendet dessen Sendungsdatenimport. Richte einmal die Importvorlage ein. Anleitung und Muster-CSV findest du in den Einstellungen. Für die Abrechnung über die CSV dort deine 14-stellige Warenpost-Abrechnungsnummer hinterlegen. Frankierfuchs exportiert sie zusammen mit der Produkt- und Servicekennung `V66WPI.V66PREM` (Premium ist standardmäßig aktiviert, auch nach einem Update). In den Einstellungen lässt sich Premium deaktivieren; dann wird `V66WPI` exportiert. Ordne `Produktkennung` als Produkt- und Servicekennzeichnung zu und hinterlege keinen festen Premium-Service in der DHL-Vorlage. Gewicht pro Sendung angeben oder für gleich schwere Sendungen einen Standardwert setzen. Importierte Aufträge in der Sendungsübersicht prüfen. Bei Bestellungen für Länder außerhalb der EU öffnet Frankierfuchs die Vorschau zur Eingabe von Zollangaben. Die CSV unterstützt bis zu vier Zollpositionen. Die Spalten in der DHL-Vorlage anhand der Muster-CSV zuordnen.
@@ -40,6 +40,8 @@ Alternativ mit Deno:
 ```sh
 deno test --allow-read tests/versand.test.mjs
 ```
+
+Die Veröffentlichung führt zusätzlich Firefox-Browsertests mit nachgebildeten Etsy-Adressen und einem simulierten Versandsystem aus (`npm install --no-save playwright@1.62.1`, `npx playwright install firefox`, `node --test tests/etsy-browser.test.cjs`).
 
 Die Seite `tests/browser.html` führt lokale DOM-Tests für die Etsy-Ansicht und die drei Versandwege mit Beispieldaten durch. Dazu das Projekt über einen lokalen Webserver öffnen. Die Browsertests verwenden nachgebildete Portaloberflächen.
 

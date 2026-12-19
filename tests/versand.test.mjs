@@ -17,6 +17,7 @@ const receiver = {
   id: "10001",
   name: "Test Müller",
   extra: "Hof",
+  addressReviewed: true,
   street: "Nebenweg",
   number: "2a",
   zip: "01067",
@@ -71,7 +72,7 @@ test("Länder und Hausnummern am Anfang und Ende", () => {
       ["Dorfstraße 12 a", "Dorfstraße", "12 a"],
       ["39 Quainton Road", "Quainton Road", "39"],
       ["10, rue Exemple", "rue Exemple", "10"],
-      ["Straße des 17. Juni 12–14", "Straße des 17. Juni 12–14", ""],
+      ["Straße des 17. Juni 12–14", "Straße des 17. Juni", "12–14"],
       ["Nebenweg 3/5", "Nebenweg", "3/5"],
     ]
   ) {
@@ -135,6 +136,154 @@ test("Etsy-DOM ohne bekannte Klasse für die zweite Adresszeile", () => {
   assert.equal(line[header.indexOf("Hausnummer")], "11C");
   const uncertain = core.readAddress({ ...dom, innerText: "Test Person\nExempelvägen\n11C" });
   assert.equal(uncertain.addressReview, true);
+});
+// Each case tests the parser AND the exact CSV column values. The fixtures
+// intentionally use fictitious names/streets instead of customer addresses.
+const internationalCases = [
+  ["Italien: Klingel", "IT", ["Via Verdi 51", "citofono ROSSI"], "Via Verdi", "51", "citofono ROSSI"],
+  ["Italien: Hausnummer + Gebäudeteil in Zeile 2", "IT", ["Strada Esempio", "41/c Fabbricato A"], "Strada Esempio", "41/c", "Fabbricato A"],
+  ["Italien: Firmenzusatz", "IT", ["Corso Esempio 293", "Example wine bar"], "Corso Esempio", "293", "Example wine bar"],
+  ["Schweden: Hausnummer separat", "SE", ["Exempelvägen", "11C"], "Exempelvägen", "11C", ""],
+  ["Malta: Hausnummer und Wohnung vor der Straße", "MT", ["86 Flat 2", "Triq Esempju"], "Triq Esempju", "86", "Flat 2"],
+  ["UK: Studentenwohnheim", "GB", ["14 Example Street", "Example Residence"], "Example Street", "14", "Example Residence"],
+  ["Irland: Ortsteil", "IE", ["15 Example Avenue", "Example Estate"], "Example Avenue", "15", "Example Estate"],
+  ["Frankreich: Firma", "FR", ["8 Rue Exemple", "Example auction"], "Rue Exemple", "8", "Example auction"],
+  ["Frankreich: bis", "FR", ["Rue Exemple 12 bis"], "Rue Exemple", "12 bis", ""],
+  ["Frankreich: bis am Anfang", "FR", ["12 bis Rue Exemple"], "Rue Exemple", "12 bis", ""],
+  ["Frankreich: ter", "FR", ["Rue Exemple 9 ter"], "Rue Exemple", "9 ter", ""],
+  ["Frankreich: Jahreszahl im Straßennamen", "FR", ["17 rue du 8 Mai 1945"], "rue du 8 Mai 1945", "17", ""],
+  ["Frankreich: Jahreszahl und separate Hausnummer", "FR", ["Rue du 8 Mai 1945", "4"], "Rue du 8 Mai 1945", "4", ""],
+  ["Spanien: Straße mit Nummer im Namen", "ES", ["Calle 5", "14"], "Calle 5", "14", ""],
+  ["Spanien: Stockwerk", "ES", ["Calle Mayor 21", "3º B"], "Calle Mayor", "21", "3º B"],
+  ["UK: Wohnung vor Straße", "GB", ["Flat 2", "10 High Street"], "High Street", "10", "Flat 2"],
+  ["UK: Gebäude und Wohnung vor Straße", "GB", ["Building A", "Unit 26", "7 High Street"], "High Street", "7", "Building A, Unit 26"],
+  ["Niederlande: Buchstabenzusatz", "NL", ["Voorbeeldstraat 10 A"], "Voorbeeldstraat", "10 A", ""],
+  ["Österreich: Stiege/Tür", "AT", ["Beispielstraße 5", "Stiege 2", "Tür 4"], "Beispielstraße", "5", "Stiege 2, Tür 4"],
+  ["Polen: Wohnung nach Schrägstrich", "PL", ["Ulica Przykładowa 45/6"], "Ulica Przykładowa", "45/6", ""],
+  ["Deutschland: Hausnummernbereich", "DE", ["Straße des 17. Juni 12–14"], "Straße des 17. Juni", "12–14", ""],
+  ["Deutschland: c/o vor Straße", "DE", ["c/o Beispiel", "Musterstraße 7"], "Musterstraße", "7", "c/o Beispiel"],
+  ["USA: Straße und Wohnung in derselben Zeile", "US", ["5 Main Street, Apt 2"], "Main Street", "5", "Apt 2"],
+  ["USA: Bruchteil", "US", ["11 1/2 Main Street"], "Main Street", "11 1/2", ""],
+  ["Australien: Hausnummer vor Straße", "AU", ["Unit 2", "39 Example Road"], "Example Road", "39", "Unit 2"],
+  ["Italien: Komma vor Klingel", "IT", ["Via Verdi 51, citofono ROSSI"], "Via Verdi", "51", "citofono ROSSI"],
+  ["Kroatien: Hausnummer vor Straßenzeile", "HR", ["12", "Ulica Primjera"], "Ulica Primjera", "12", ""],
+  ["Frankreich: Hausnummer zwischen Straße und Zusatz", "FR", ["Rue Exemple", "2", "Bâtiment B"], "Rue Exemple", "2", "Bâtiment B"],
+  ["Malta: Straße ohne erkannte Nummer", "MT", ["Flat 5", "Triq Esempju"], "Triq Esempju", "", "Flat 5"],
+  ["UK: Postfach nicht als Straßenhausnummer interpretieren", "GB", ["P.O. Box 123"], "P.O. Box 123", "", ""],
+  ["Japan: komplexe Nummerierung vollständig erhalten", "JP", ["1-2-3 Shibuya"], "1-2-3 Shibuya", "", ""],
+  ["Schweiz: Firma und Straße", "CH", ["Beispiel AG", "Musterweg 31"], "Musterweg", "31", "Beispiel AG"],
+];
+function parseCSVLine(line) {
+  const values = [];
+  let value = "", quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i];
+    if (char === '"') {
+      if (quoted && line[i + 1] === '"') { value += '"'; i++; }
+      else quoted = !quoted;
+    } else if (char === ";" && !quoted) { values.push(value); value = ""; }
+    else value += char;
+  }
+  assert.equal(quoted, false, "CSV unbalanced quotes");
+  return [...values, value];
+}
+for (const [label, countryCode, lines, street, number, extra] of internationalCases) {
+  test("Adressszenario: " + label, () => {
+    const result = core.splitAddressLines(lines);
+    assert.deepEqual({ ...result }, { street, number, extra });
+    const [header, data] = new TextDecoder().decode(core.fileData("gk", [
+      { ...receiver, ...result, country: countryCode, kg: "0.200", name: 'Łucja "Test"; 李' },
+    ], sender)).split("\r\n").map(parseCSVLine);
+    const csv = Object.fromEntries(header.map((h, i) => [h, data[i]]));
+    assert.equal(header.length, data.length);
+    assert.equal(csv.Strasse, street);
+    assert.equal(csv.Hausnummer, number);
+    assert.equal(csv.Adresszusatz, extra);
+    assert.equal(csv.Name, 'Łucja "Test"; 李');
+    assert.equal(csv.LandISO2, countryCode);
+    assert.equal(csv.Produktkennung, "V66WPI.V66PREM");
+  });
+}
+test("340+ Kombinationen: keine Adresstokens beim Umordnen verlieren oder vervielfachen", () => {
+  const firsts = ["Via Verdi 51", "Strada Esempio", "Flat 2", "86 Flat 2", "P.O. Box 123", "12", "Calle 5", "Rue du 8 Mai 1945", "7 High Street", "Building A", "Musterweg 12–14", "Łąkowa 1/3", "12 bis Rue Exemple", "15 Main St", "Via Verdi 51, citofono ROSSI"];
+  const seconds = ["", "11C", "41/c Fabbricato A", "Flat 4", "Triq Esempju", "Unit 26", "7 High Street", "Bâtiment B", "2", "Ruellan example", "Co. Example", "Klingel Test"];
+  const thirds = ["", "Wohnung 2"];
+  const words = s => (s.normalize("NFC").match(/[\p{L}\p{N}]+/gu) || []).sort();
+  for (const first of firsts) for (const second of seconds) for (const third of thirds) {
+    const input = [first, second, third];
+    const actual = core.splitAddressLines(input);
+    assert.deepEqual(words(Object.values(actual).join(" ")), words(input.join(" ")), JSON.stringify(input));
+  }
+});
+function mockAddress({ raw, streetLines, name = "Test Person", zip = "12345", city = "Beispielstadt", region = "", countryName = "Frankreich" }) {
+  const values = { ".name": name, ".country-name": countryName, ".zip,.postal-code": zip,
+    ".city,.locality": city, ".state,.province,.administrative-area": region };
+  return {
+    innerText: raw,
+    querySelector: key => ({ textContent: values[key] || "" }),
+    querySelectorAll: () => streetLines.map(line => ({ innerText: line })),
+  };
+}
+test("DOM: neue Klassen, getrennte PLZ/Ort/Provinz, Kommas und unbekannte Zusätze", () => {
+  const cases = [
+    { locality: ["12345", "Beispielstadt", "BG"], zip: "12345", region: "BG" },
+    { locality: ["Beispielstadt, BG 12345"], zip: "12345", region: "BG" },
+    { locality: ["MLH2285 Beispielstadt"], zip: "MLH 2285" },
+    { locality: ["Beispielstadt, 12345"], zip: "12345" },
+  ];
+  for (const { locality, zip, region = "" } of cases) {
+    const raw = ["Test Person", "Via Esempio", "41/c Fabbricato A", "citofono ROSSI", ...locality, "Italien"].join("\n");
+    const a = core.readAddress(mockAddress({ raw, streetLines: ["Via Esempio"], zip, region, countryName: "Italien" }));
+    assert.equal(a.street, "Via Esempio");
+    assert.equal(a.number, "41/c");
+    assert.equal(a.extra, "Fabbricato A, citofono ROSSI");
+    assert.equal(a.addressReview, true);
+  }
+  const raw = "Test Person\nVia Esempio 11C\n12345 Beispielstadt\nItalien";
+  const changed = core.readAddress(mockAddress({ raw, streetLines: [], countryName: "Italien" }));
+  assert.equal(changed.number, "11C");
+  assert.equal(changed.addressReview, true);
+  const conflict = core.readAddress(mockAddress({ raw, streetLines: ["Via Esempio 12D"], countryName: "Italien" }));
+  assert.equal(conflict.number, "11C");
+  assert.match(conflict.extra, /12D/);
+  assert.equal(core.needsAddressReview(conflict), true);
+  assert.match(core.addressApprovalIssue(conflict, "gk"), /prüfen und bestätigen/);
+  const incomplete = core.readAddress(mockAddress({ raw: "Test Person\nVia Esempio", streetLines: ["Via Esempio"] }));
+  assert.equal(incomplete.addressReview, true);
+});
+test("Eindeutige Ein-Zeilen-Adresse kann weiter automatisch versendet werden", () => {
+  for (const [name, zip, city, countryName, line] of [
+    ["Test Person", "75015", "Paris", "Frankreich", "Rue Exemple 5"],
+    ["Test Person", "12345", "Beispielstadt", "Deutschland", "Musterweg 7"],
+  ]) {
+    const raw = [name, line, zip + " " + city, countryName].join("\n");
+    const a = core.readAddress(mockAddress({ raw, streetLines: [line], name, zip, city, countryName }));
+    assert.equal(a.addressReview, false);
+    assert.equal(core.needsAddressReview(a), false);
+    assert.equal(core.addressApprovalIssue(a, "gk"), "");
+  }
+});
+test("Hintergrund blockiert unbestätigte Mehrzeilenadresse, fehlende Hausnummer und fehlende PLZ", async () => {
+  const r = runtime({ billingNumber: "012345678966AB" });
+  const etsy = { url: "https://www.etsy.com/de/your/orders/sold", tab: { id: 2 }, frameId: 0 };
+  const order = { ...receiver, country: "FR", zip: "75015", kg: "0.200", extra: "", addressReviewed: false };
+  const launch = a => r.message({type: "start", kind: "gk", orders: [a]}, etsy);
+  await assert.rejects(launch({ ...order, extra: "Klingel 2" }), /prüfen und bestätigen/);
+  await assert.rejects(launch({ ...order, addressReview: true }), /prüfen und bestätigen/);
+  await assert.rejects(launch({ ...order, number: "", addressReviewed: true }), /Hausnummer/);
+  await assert.rejects(launch({ ...order, zip: "", addressReviewed: true }), /Postleitzahl/);
+  await assert.rejects(launch({ ...order, zip: "123", addressReviewed: false }), /prüfen und bestätigen/);
+  await assert.rejects(r.message({ type: "start", kind: "gk", orders: [
+    { ...order, id: "10003" }, { ...order, id: "10004", extra: "Flat 2" },
+  ] }, etsy), /prüfen und bestätigen/);
+  assert.equal(r.updates.length, 0, "No invalid address may open a shipping job");
+  assert.equal(await launch({ ...order, extra: "Klingel 2", addressReviewed: true }), true);
+  r.close(11);
+  assert.equal(await launch({ ...order, number: "", addressReviewed: true, noNumberConfirmed: true }), true);
+  r.close(12);
+  assert.equal(await launch({ ...order, zip: "", addressReviewed: true, noZipConfirmed: true }), true);
+  r.close(13);
+  assert.equal(await launch(order), true);
 });
 test("Produktgrenzen und gemischte Zielländer", () => {
   assert.equal(core.issue(receiver, "post"), "");

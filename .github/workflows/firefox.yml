@@ -24,6 +24,11 @@ jobs:
         with:
           node-version: 22
       - run: node --test tests/versand.test.mjs
+      - name: Test Etsy address review in Firefox
+        run: |
+          npm install --no-save --package-lock=false playwright@1.62.1
+          npx playwright install --with-deps firefox
+          node --test tests/etsy-browser.test.cjs
       - name: Prepare extension
         run: |
           mkdir extension
